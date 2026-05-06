@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adam fails on the Reddi-Kale-Kumar counterexample</title>
+<style>
+:root {
+  --color-text-primary: #2C2C2A;
+  --color-text-secondary: #5F5E5A;
+  --color-text-tertiary: #888780;
+  --color-background-primary: #FFFFFF;
+  --color-background-secondary: #F5F4EE;
+  --color-border-tertiary: rgba(0,0,0,0.10);
+  --color-border-secondary: rgba(0,0,0,0.22);
+  --color-text-warning: #BA7517;
+  --border-radius-md: 8px;
+  --border-radius-lg: 12px;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-mono: "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-text-primary: #E5E4DD;
+    --color-text-secondary: #9C9A92;
+    --color-text-tertiary: #6F6E68;
+    --color-background-primary: #1A1A18;
+    --color-background-secondary: #2C2C2A;
+    --color-border-tertiary: rgba(255,255,255,0.10);
+    --color-border-secondary: rgba(255,255,255,0.24);
+  }
+}
+* { box-sizing: border-box; }
+body {
+  font-family: var(--font-sans);
+  color: var(--color-text-primary);
+  background: var(--color-background-primary);
+  max-width: 760px;
+  margin: 40px auto;
+  padding: 0 20px 60px;
+  line-height: 1.6;
+}
+h1 { font-size: 24px; font-weight: 500; margin: 0 0 8px; }
+p.intro { color: var(--color-text-secondary); font-size: 14px; margin: 0 0 28px; }
+button {
+  padding: 7px 14px;
+  font-family: inherit;
+  font-size: 13px;
+  background: transparent;
+  color: var(--color-text-primary);
+  border: 0.5px solid var(--color-border-secondary);
+  border-radius: var(--border-radius-md);
+  cursor: pointer;
+}
+button:hover { background: var(--color-background-secondary); }
+button:active { transform: scale(0.98); }
+input[type="range"] { width: 100%; height: 4px; -webkit-appearance: none; appearance: none; background: var(--color-border-tertiary); border-radius: 2px; outline: none; }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--color-text-primary); cursor: pointer; }
+input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--color-text-primary); cursor: pointer; border: none; }
+code { font-family: var(--font-mono); background: var(--color-background-secondary); padding: 1px 5px; border-radius: 3px; font-size: 12px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+
+.preset-section { margin-bottom: 12px; font-size: 13px; color: var(--color-text-secondary); }
+.row { display: flex; gap: 8px; align-items: center; }
+.legend { display: flex; gap: 8px; align-items: center; font-size: 13px; margin-bottom: 12px; flex-wrap: wrap; }
+.legend-item { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--border-radius-md); border: 0.5px solid var(--color-border-tertiary); }
+.swatch { display: inline-block; width: 16px; height: 2px; vertical-align: middle; }
+.stats { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; margin: 12px 0; padding: 10px 14px; background: var(--color-background-secondary); border-radius: var(--border-radius-md); font-variant-numeric: tabular-nums; }
+.stat { display: inline-flex; gap: 6px; align-items: baseline; }
+.stat .name { font-weight: 500; }
+.stat .val { color: var(--color-text-secondary); }
+.controls { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 16px; margin: 12px 0; }
+.ctrl { display: flex; flex-direction: column; gap: 6px; }
+.ctrl-label { font-size: 13px; color: var(--color-text-secondary); display: flex; justify-content: space-between; align-items: baseline; }
+.ctrl-label .val { color: var(--color-text-primary); font-variant-numeric: tabular-nums; }
+.button-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.canvas-wrap { background: var(--color-background-secondary); border-radius: var(--border-radius-lg); padding: 12px; margin-bottom: 10px; }
+.canvas-wrap canvas { display: block; width: 100%; }
+.chart-label { font-size: 12px; color: var(--color-text-tertiary); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.04em; }
+.construction { background: var(--color-background-secondary); padding: 10px 14px; border-radius: var(--border-radius-md); margin-bottom: 12px; font-size: 13px; color: var(--color-text-secondary); }
+.construction code { font-size: 12px; }
+@media (max-width: 700px) {
+  .controls { grid-template-columns: 1fr 1fr; }
+}
+</style>
+</head>
+<body>
+
+<h1>Adam fails on the Reddi-Kale-Kumar counterexample</h1>
+<p class="intro">Reddi, Kale, and Kumar (ICLR 2018) constructed a simple convex problem on which Adam's regret grows linearly in T no matter how you tune η. The construction: a 1D problem on [−1, 1] with a periodic gradient sequence that has rare large positive spikes interleaved with frequent small negative gradients. Watch what each algorithm does.</p>
+
+<div id="root">
+  <h2 class="sr-only">Trajectory and regret comparison of OGD, Adam, and AMSGrad on the Reddi-Kale-Kumar counterexample.</h2>
+
+  <div class="construction">
+    <strong>The construction.</strong> One-dimensional problem with <code>w ∈ [−1, 1]</code>. The loss at round t is
+    <code>f<sub>t</sub>(w) = C·w</code> when <code>t mod 3 = 1</code>, otherwise <code>f<sub>t</sub>(w) = −w</code>.
+    Gradients are <code>C, −1, −1, C, −1, −1, …</code>, and the cumulative gradient over each block of three is <code>C − 2 &gt; 0</code>, so the optimum is at <code>w* = −1</code> (push w as negative as the box allows).
+  </div>
+
+  <div class="legend" id="algo-legend">
+    <span class="legend-item"><span class="swatch" style="background:#0F6E56;"></span><span>OGD (optimally tuned)</span></span>
+    <span class="legend-item"><span class="swatch" style="background:#A03B7A;"></span><span>Adam</span></span>
+    <span class="legend-item"><span class="swatch" style="background:#4A7A2A;"></span><span>AMSGrad</span></span>
+    <span class="legend-item"><span class="swatch" style="background:#888780;"></span><span>Optimum w* = −1</span></span>
+  </div>
+
+  <div class="canvas-wrap">
+    <div class="chart-label">Iterate trajectory w<sub>t</sub></div>
+    <canvas id="iterate"></canvas>
+  </div>
+
+  <div class="canvas-wrap">
+    <div class="chart-label">Per-round loss  f<sub>t</sub>(w<sub>t</sub>)</div>
+    <canvas id="loss"></canvas>
+  </div>
+
+  <div class="canvas-wrap">
+    <div class="chart-label">Cumulative regret  ∑<sub>t</sub> f<sub>t</sub>(w<sub>t</sub>) − ∑<sub>t</sub> f<sub>t</sub>(w*)</div>
+    <canvas id="regret"></canvas>
+  </div>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="controls">
+    <div class="ctrl">
+      <div class="ctrl-label"><span>C (gradient spike)</span><span class="val" id="C-out">10</span></div>
+      <input type="range" id="C-input" min="2" max="100" step="1" value="10">
+    </div>
+    <div class="ctrl">
+      <div class="ctrl-label"><span>Adam η</span><span class="val" id="eta-out">0.0010</span></div>
+      <input type="range" id="eta-input" min="-5" max="-1" step="0.1" value="-3">
+    </div>
+    <div class="ctrl">
+      <div class="ctrl-label"><span>Steps per second</span><span class="val" id="speed-out">100</span></div>
+      <input type="range" id="speed-input" min="10" max="300" step="10" value="100">
+    </div>
+    <div class="ctrl" style="justify-content: flex-end;">
+      <div class="button-row">
+        <button id="step-btn">Step</button>
+        <button id="run-btn">Run</button>
+        <button id="pause-btn" style="display: none;">Pause</button>
+        <button id="reset-btn">Reset</button>
+      </div>
+    </div>
+  </div>
+  <p style="font-size:11px; color: var(--color-text-tertiary); margin: 4px 0 0;">η is shown on a log scale. OGD's η is auto-tuned to <code>1/(C·√T)</code>.</p>
+</div>
+
+<script>
+(function(){
+  const dpr = window.devicePixelRatio || 1;
+  function setup(id, w, h) {
+    const c = document.getElementById(id);
+    c.width = w * dpr; c.height = h * dpr;
+    c.style.height = h + 'px';
+    const cx = c.getContext('2d');
+    cx.scale(dpr, dpr);
+    return cx;
+  }
+  const W = 720;
+  const H_ITER = 200, H_LOSS = 160, H_REG = 200;
+  const ctxI = setup('iterate',  W, H_ITER);
+  const ctxLoss = setup('loss',  W, H_LOSS);
+  const ctxR = setup('regret',   W, H_REG);
+
+  const isDark = matchMedia('(prefers-color-scheme: dark)').matches;
+  const palette = isDark ? {
+    axis: '#5F5E5A',
+    axisLabel: '#9C9A92',
+    grid: '#3d3d3a',
+    refLine: '#888780',
+    badZone: 'rgba(186, 117, 23, 0.07)',
+    optLine: '#888780',
+    ogd:     '#5DCAA5',
+    adam:    '#ED93B1',
+    amsgrad: '#A8D483',
+  } : {
+    axis: '#B4B2A9',
+    axisLabel: '#888780',
+    grid: '#E5E3D8',
+    refLine: '#888780',
+    badZone: 'rgba(186, 117, 23, 0.06)',
+    optLine: '#888780',
+    ogd:     '#0F6E56',
+    adam:    '#A03B7A',
+    amsgrad: '#4A7A2A',
+  };
+
+  const T_MAX = 1000;
+
+  // ============================================================
+  // Algorithm state
+  // ============================================================
+  function newAlgoState() {
+    return {
+      w: 0.0,
+      m: 0.0,
+      v: 0.0,
+      v_hat: 0.0,
+      trajectory: [0.0],
+      cumLoss: 0.0,
+      cumRegret: 0.0,
+      regretHistory: [0.0],
+      lossHistory: [],  // per-round loss f_t(w_t)
+    };
+  }
+
+  let state = null;
+  let C = 10;
+  let etaAdam = 0.001;
+  let stepsPerSec = 100;
+  let runHandle = null;
+  const beta1 = 0.9;
+  const beta2 = 0.999;
+  const eps = 1e-8;
+
+  function gradAt(t) {
+    return ((t % 3) === 1) ? C : -1.0;
+  }
+
+  function reset() {
+    if (runHandle) { clearInterval(runHandle); runHandle = null; togglePause(false); }
+    state = {
+      t: 0,
+      ogd:     newAlgoState(),
+      adam:    newAlgoState(),
+      amsgrad: newAlgoState(),
+      cumLossAtOpt: 0.0,  // sum of f_t(w*) where w* = -1
+    };
+    drawAll();
+  }
+
+  function clamp(x) { return Math.max(-1, Math.min(1, x)); }
+
+  function step() {
+    if (state.t >= T_MAX) return false;
+    const t = state.t + 1;  // use 1-indexed for bias correction
+    const g = gradAt(t);
+
+    // Loss at w* = -1: f_t(-1) = g * (-1) = -g
+    state.cumLossAtOpt += g * (-1);
+
+    // OGD: optimally tuned eta
+    const ogdEta = 1.0 / (C * Math.sqrt(T_MAX));
+    const lossOGD = g * state.ogd.w;
+    state.ogd.cumLoss += lossOGD;
+    state.ogd.lossHistory.push(lossOGD);
+    state.ogd.cumRegret = state.ogd.cumLoss - state.cumLossAtOpt;
+    state.ogd.regretHistory.push(state.ogd.cumRegret);
+    state.ogd.w = clamp(state.ogd.w - ogdEta * g);
+    state.ogd.trajectory.push(state.ogd.w);
+
+    // Adam
+    const lossAdam = g * state.adam.w;
+    state.adam.cumLoss += lossAdam;
+    state.adam.lossHistory.push(lossAdam);
+    state.adam.cumRegret = state.adam.cumLoss - state.cumLossAtOpt;
+    state.adam.regretHistory.push(state.adam.cumRegret);
+    state.adam.m = beta1 * state.adam.m + (1 - beta1) * g;
+    state.adam.v = beta2 * state.adam.v + (1 - beta2) * g * g;
+    const m_hat = state.adam.m / (1 - Math.pow(beta1, t));
+    const v_hat = state.adam.v / (1 - Math.pow(beta2, t));
+    state.adam.w = clamp(state.adam.w - etaAdam * m_hat / (Math.sqrt(v_hat) + eps));
+    state.adam.trajectory.push(state.adam.w);
+
+    // AMSGrad
+    const lossAMS = g * state.amsgrad.w;
+    state.amsgrad.cumLoss += lossAMS;
+    state.amsgrad.lossHistory.push(lossAMS);
+    state.amsgrad.cumRegret = state.amsgrad.cumLoss - state.cumLossAtOpt;
+    state.amsgrad.regretHistory.push(state.amsgrad.cumRegret);
+    state.amsgrad.m = beta1 * state.amsgrad.m + (1 - beta1) * g;
+    state.amsgrad.v = beta2 * state.amsgrad.v + (1 - beta2) * g * g;
+    state.amsgrad.v_hat = Math.max(state.amsgrad.v_hat, state.amsgrad.v);
+    state.amsgrad.w = clamp(state.amsgrad.w - etaAdam * state.amsgrad.m / (Math.sqrt(state.amsgrad.v_hat) + eps));
+    state.amsgrad.trajectory.push(state.amsgrad.w);
+
+    state.t = t;
+    return true;
+  }
+
+  // ============================================================
+  // Drawing
+  // ============================================================
+  const PADDING = { left: 50, right: 16, top: 12, bottom: 28 };
+
+  function plotRect(W, H) {
+    return { x: PADDING.left, y: PADDING.top,
+             w: W - PADDING.left - PADDING.right,
+             h: H - PADDING.top - PADDING.bottom };
+  }
+
+  function drawAxes(ctx, W, H, xMax, yMin, yMax, drawXLabel, fmt) {
+    fmt = fmt || formatNum;
+    const r = plotRect(W, H);
+    ctx.strokeStyle = palette.axis;
+    ctx.lineWidth = 0.5;
+    ctx.beginPath();
+    ctx.moveTo(r.x, r.y);
+    ctx.lineTo(r.x, r.y + r.h);
+    ctx.lineTo(r.x + r.w, r.y + r.h);
+    ctx.stroke();
+
+    ctx.fillStyle = palette.axisLabel;
+    ctx.font = '11px ' + getComputedStyle(document.body).fontFamily;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    const yTicks = 4;
+    for (let i = 0; i <= yTicks; i++) {
+      const v = yMin + (yMax - yMin) * (i / yTicks);
+      const py = r.y + r.h - (i / yTicks) * r.h;
+      ctx.fillText(fmt(v), r.x - 6, py);
+      ctx.strokeStyle = palette.grid;
+      ctx.lineWidth = 0.5;
+      ctx.setLineDash([2, 3]);
+      ctx.beginPath();
+      ctx.moveTo(r.x, py);
+      ctx.lineTo(r.x + r.w, py);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    const xTicks = 5;
+    for (let i = 0; i <= xTicks; i++) {
+      const v = xMax * i / xTicks;
+      const px = r.x + (i / xTicks) * r.w;
+      ctx.fillText(Math.round(v).toString(), px, r.y + r.h + 6);
+    }
+    if (drawXLabel) {
+      ctx.fillText('round t', r.x + r.w / 2, r.y + r.h + 18);
+    }
+  }
+
+  function formatNum(v) {
+    const a = Math.abs(v);
+    if (a >= 10000) return (v/1000).toFixed(0) + 'k';
+    if (a >= 1000) return (v/1000).toFixed(1) + 'k';
+    if (a < 0.01 && v !== 0) return v.toExponential(1);
+    if (a < 10) return v.toFixed(2);
+    return v.toFixed(0);
+  }
+
+  function xToPx(t, r) { return r.x + (t / T_MAX) * r.w; }
+
+  function drawLoss() {
+    ctxLoss.clearRect(0, 0, W, H_LOSS);
+    const r = plotRect(W, H_LOSS);
+
+    // Y range based on what we'll plot. Per-round loss is g_t * w_t.
+    // For w in [-1,1] and g in {-1, +C}, the per-round loss is in [-C, +C].
+    // But typically much smaller since algorithms drift toward w*=-1 (where loss = -g, mostly negative).
+    let yMin = 0, yMax = 0;
+    for (const algo of [state.ogd, state.adam, state.amsgrad]) {
+      for (const v of algo.lossHistory) {
+        if (v < yMin) yMin = v;
+        if (v > yMax) yMax = v;
+      }
+    }
+    // Provide some default range so an empty plot still draws axes
+    if (yMin === 0 && yMax === 0) { yMin = -C; yMax = 1; }
+    const padR = (yMax - yMin) * 0.08;
+    yMin -= padR; yMax += padR;
+
+    drawAxes(ctxLoss, W, H_LOSS, T_MAX, yMin, yMax, false);
+    const yToPx = v => r.y + r.h - (v - yMin) / (yMax - yMin) * r.h;
+
+    // Reference line at loss = 0
+    if (yMin < 0 && yMax > 0) {
+      ctxLoss.strokeStyle = palette.refLine;
+      ctxLoss.lineWidth = 0.5;
+      ctxLoss.setLineDash([2, 3]);
+      ctxLoss.globalAlpha = 0.6;
+      ctxLoss.beginPath();
+      ctxLoss.moveTo(r.x, yToPx(0));
+      ctxLoss.lineTo(r.x + r.w, yToPx(0));
+      ctxLoss.stroke();
+      ctxLoss.setLineDash([]);
+      ctxLoss.globalAlpha = 1;
+    }
+
+    function drawSeries(series, color, width) {
+      if (series.length < 1) return;
+      ctxLoss.strokeStyle = color;
+      ctxLoss.lineWidth = width || 1.4;
+      ctxLoss.beginPath();
+      // series[0] corresponds to round 1 (the first per-round loss)
+      for (let i = 0; i < series.length; i++) {
+        const t = i + 1;
+        const px = xToPx(t, r), py = yToPx(series[i]);
+        if (i === 0) ctxLoss.moveTo(px, py); else ctxLoss.lineTo(px, py);
+      }
+      ctxLoss.stroke();
+    }
+
+    drawSeries(state.ogd.lossHistory,     palette.ogd,     1.4);
+    drawSeries(state.amsgrad.lossHistory, palette.amsgrad, 1.4);
+    drawSeries(state.adam.lossHistory,    palette.adam,    1.6);
+
+    // Today marker
+    if (state.t > 0) {
+      ctxLoss.strokeStyle = palette.refLine;
+      ctxLoss.lineWidth = 0.8;
+      ctxLoss.globalAlpha = 0.4;
+      ctxLoss.beginPath();
+      const px = xToPx(state.t, r);
+      ctxLoss.moveTo(px, r.y);
+      ctxLoss.lineTo(px, r.y + r.h);
+      ctxLoss.stroke();
+      ctxLoss.globalAlpha = 1;
+    }
+  }
+
+  function drawIterate() {
+    ctxI.clearRect(0, 0, W, H_ITER);
+    const r = plotRect(W, H_ITER);
+    drawAxes(ctxI, W, H_ITER, T_MAX, -1.1, 1.1, false);
+    const yToPx = v => r.y + r.h - (v - (-1.1)) / (1.1 - (-1.1)) * r.h;
+
+    // Shaded region for "wrong direction" (w > 0)
+    ctxI.fillStyle = palette.badZone;
+    ctxI.fillRect(r.x, r.y, r.w, yToPx(0) - r.y);
+
+    // Reference line at optimum w* = -1
+    ctxI.strokeStyle = palette.optLine;
+    ctxI.lineWidth = 1;
+    ctxI.setLineDash([4, 3]);
+    ctxI.beginPath();
+    ctxI.moveTo(r.x, yToPx(-1));
+    ctxI.lineTo(r.x + r.w, yToPx(-1));
+    ctxI.stroke();
+    // Reference line at w = 0
+    ctxI.strokeStyle = palette.refLine;
+    ctxI.lineWidth = 0.5;
+    ctxI.setLineDash([2, 3]);
+    ctxI.beginPath();
+    ctxI.moveTo(r.x, yToPx(0));
+    ctxI.lineTo(r.x + r.w, yToPx(0));
+    ctxI.stroke();
+    ctxI.setLineDash([]);
+
+    // Label "w* = −1" at right edge
+    ctxI.fillStyle = palette.optLine;
+    ctxI.font = '11px ' + getComputedStyle(document.body).fontFamily;
+    ctxI.textAlign = 'right';
+    ctxI.textBaseline = 'bottom';
+    ctxI.fillText('w* = −1', r.x + r.w - 4, yToPx(-1) - 2);
+
+    function drawTrail(traj, color, width) {
+      if (traj.length < 2) return;
+      ctxI.strokeStyle = color;
+      ctxI.lineWidth = width || 1.8;
+      ctxI.beginPath();
+      for (let t = 0; t < traj.length; t++) {
+        const px = xToPx(t, r), py = yToPx(traj[t]);
+        if (t === 0) ctxI.moveTo(px, py); else ctxI.lineTo(px, py);
+      }
+      ctxI.stroke();
+    }
+
+    drawTrail(state.amsgrad.trajectory, palette.amsgrad, 1.6);
+    drawTrail(state.ogd.trajectory,     palette.ogd,     1.8);
+    drawTrail(state.adam.trajectory,    palette.adam,    2.4);
+
+    // Endpoint dots
+    if (state.t > 0) {
+      for (const [s, color] of [[state.ogd, palette.ogd], [state.adam, palette.adam], [state.amsgrad, palette.amsgrad]]) {
+        ctxI.fillStyle = color;
+        ctxI.beginPath();
+        ctxI.arc(xToPx(state.t, r), yToPx(s.w), 4, 0, 2*Math.PI);
+        ctxI.fill();
+      }
+    }
+
+    // Today marker
+    if (state.t > 0) {
+      ctxI.strokeStyle = palette.refLine;
+      ctxI.lineWidth = 0.8;
+      ctxI.globalAlpha = 0.4;
+      ctxI.beginPath();
+      const px = xToPx(state.t, r);
+      ctxI.moveTo(px, r.y);
+      ctxI.lineTo(px, r.y + r.h);
+      ctxI.stroke();
+      ctxI.globalAlpha = 1;
+    }
+  }
+
+  function drawRegret() {
+    ctxR.clearRect(0, 0, W, H_REG);
+    const r = plotRect(W, H_REG);
+
+    // Y range: use the extremes we'll see at T_MAX.
+    // For Adam, regret grows linearly with worst-case slope ~|f_t(0) - f_t(-1)| per round.
+    // = |(-g)*(-1) - g*0| ... actually regret per round at w=0 is g*0 - g*(-1) = g.
+    // Over T rounds with average |g| ~ (C+2)/3, max possible regret ~ T*(C+2)/3.
+    // Scale y range to handle this with some margin.
+    let yMax = 0;
+    for (const algo of [state.ogd, state.adam, state.amsgrad]) {
+      for (const v of algo.regretHistory) if (v > yMax) yMax = v;
+    }
+    // Predict the expected upper bound for the y-range so the axis doesn't
+    // jump wildly during the run. Use a conservative estimate.
+    const expectedAdamMax = (T_MAX * (C + 2) / 3) * 1.1;
+    yMax = Math.max(yMax, expectedAdamMax * 0.4);  // start with some headroom but not too much
+    if (yMax < 1) yMax = 1;
+
+    let yMin = 0;
+    for (const algo of [state.ogd, state.adam, state.amsgrad]) {
+      for (const v of algo.regretHistory) if (v < yMin) yMin = v;
+    }
+    const padR = (yMax - yMin) * 0.05;
+    yMin -= padR; yMax += padR;
+
+    drawAxes(ctxR, W, H_REG, T_MAX, yMin, yMax, true);
+    const yToPx = v => r.y + r.h - (v - yMin) / (yMax - yMin) * r.h;
+
+    // Reference line at regret = 0
+    if (yMin < 0) {
+      ctxR.strokeStyle = palette.refLine;
+      ctxR.lineWidth = 0.5;
+      ctxR.setLineDash([2, 3]);
+      ctxR.globalAlpha = 0.5;
+      ctxR.beginPath();
+      ctxR.moveTo(r.x, yToPx(0));
+      ctxR.lineTo(r.x + r.w, yToPx(0));
+      ctxR.stroke();
+      ctxR.setLineDash([]);
+      ctxR.globalAlpha = 1;
+    }
+
+    function drawSeries(series, color, width) {
+      if (series.length < 2) return;
+      ctxR.strokeStyle = color;
+      ctxR.lineWidth = width || 1.8;
+      ctxR.beginPath();
+      for (let t = 0; t < series.length; t++) {
+        const px = xToPx(t, r), py = yToPx(series[t]);
+        if (t === 0) ctxR.moveTo(px, py); else ctxR.lineTo(px, py);
+      }
+      ctxR.stroke();
+    }
+
+    drawSeries(state.ogd.regretHistory,     palette.ogd,     1.8);
+    drawSeries(state.amsgrad.regretHistory, palette.amsgrad, 1.8);
+    drawSeries(state.adam.regretHistory,    palette.adam,    2.4);
+
+    // Endpoint dots
+    if (state.t > 0) {
+      for (const [s, color] of [[state.ogd, palette.ogd], [state.adam, palette.adam], [state.amsgrad, palette.amsgrad]]) {
+        ctxR.fillStyle = color;
+        ctxR.beginPath();
+        ctxR.arc(xToPx(state.t, r), yToPx(s.cumRegret), 4, 0, 2*Math.PI);
+        ctxR.fill();
+      }
+    }
+
+    // Today marker
+    if (state.t > 0) {
+      ctxR.strokeStyle = palette.refLine;
+      ctxR.lineWidth = 0.8;
+      ctxR.globalAlpha = 0.4;
+      ctxR.beginPath();
+      const px = xToPx(state.t, r);
+      ctxR.moveTo(px, r.y);
+      ctxR.lineTo(px, r.y + r.h);
+      ctxR.stroke();
+      ctxR.globalAlpha = 1;
+    }
+  }
+
+  function renderStats() {
+    const statsEl = document.getElementById('stats');
+    statsEl.innerHTML = '';
+    const items = [
+      ['round',         state.t + ' / ' + T_MAX,                    null],
+      ['OGD w',         state.ogd.w.toFixed(3),                     palette.ogd],
+      ['Adam w',        state.adam.w.toFixed(3),                    palette.adam],
+      ['AMSGrad w',     state.amsgrad.w.toFixed(3),                 palette.amsgrad],
+      ['OGD regret',    formatNum(state.ogd.cumRegret),             palette.ogd],
+      ['Adam regret',   formatNum(state.adam.cumRegret),            palette.adam],
+      ['AMSGrad regret', formatNum(state.amsgrad.cumRegret),        palette.amsgrad],
+    ];
+    for (const [name, val, color] of items) {
+      const el = document.createElement('span');
+      el.className = 'stat';
+      el.innerHTML = '<span class="name"' + (color ? ' style="color:' + color + ';"' : '') + '>' + name + '</span>' +
+        '<span class="val">' + val + '</span>';
+      statsEl.appendChild(el);
+    }
+  }
+
+  function drawAll() {
+    drawIterate();
+    drawLoss();
+    drawRegret();
+    renderStats();
+  }
+
+  // ============================================================
+  // Animation
+  // ============================================================
+  function togglePause(running) {
+    document.getElementById('run-btn').style.display = running ? 'none' : '';
+    document.getElementById('pause-btn').style.display = running ? '' : 'none';
+  }
+  function stepLoop() {
+    // Take multiple sub-steps per frame for high speeds, redraw at end
+    let any = false;
+    const stepsPerFrame = Math.max(1, Math.floor(stepsPerSec / 30));
+    for (let i = 0; i < stepsPerFrame; i++) {
+      if (!step()) { any = false; break; }
+      any = true;
+    }
+    if (!any || state.t >= T_MAX) {
+      clearInterval(runHandle);
+      runHandle = null;
+      togglePause(false);
+    }
+    drawAll();
+  }
+
+  // ============================================================
+  // Wire up controls
+  // ============================================================
+  document.getElementById('C-input').addEventListener('input', e => {
+    C = +e.target.value;
+    document.getElementById('C-out').textContent = C;
+    reset();
+  });
+  document.getElementById('eta-input').addEventListener('input', e => {
+    // Slider is in log10(eta), -5 to -1
+    const log10eta = parseFloat(e.target.value);
+    etaAdam = Math.pow(10, log10eta);
+    document.getElementById('eta-out').textContent = etaAdam.toFixed(4);
+    reset();
+  });
+  document.getElementById('speed-input').addEventListener('input', e => {
+    stepsPerSec = parseFloat(e.target.value);
+    document.getElementById('speed-out').textContent = stepsPerSec.toFixed(0);
+    if (runHandle) {
+      clearInterval(runHandle);
+      const interval = stepsPerSec >= 30 ? Math.round(1000/30) : Math.round(1000/stepsPerSec);
+      runHandle = setInterval(stepLoop, interval);
+    }
+  });
+  document.getElementById('step-btn').addEventListener('click', () => { step(); drawAll(); });
+  document.getElementById('reset-btn').addEventListener('click', reset);
+  document.getElementById('run-btn').addEventListener('click', () => {
+    if (runHandle) return;
+    if (state.t >= T_MAX) reset();
+    togglePause(true);
+    const interval = stepsPerSec >= 30 ? Math.round(1000/30) : Math.round(1000/stepsPerSec);
+    runHandle = setInterval(stepLoop, interval);
+  });
+  document.getElementById('pause-btn').addEventListener('click', () => {
+    if (runHandle) { clearInterval(runHandle); runHandle = null; togglePause(false); }
+  });
+
+  reset();
+})();
+</script>
+</body>
+</html>

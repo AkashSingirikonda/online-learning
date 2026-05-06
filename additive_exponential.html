@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Additive vs Multiplicative Weights</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=DM+Sans:wght@400;500;600;700&display=swap');
+
+:root {
+  --bg: #06060b;
+  --panel: #0e0e18;
+  --border: #1a1a2e;
+  --text: #e2e2ec;
+  --dim: #5e5e78;
+  --accent: #f97316;
+  --accent2: #06b6d4;
+  --track: #16162a;
+  --danger: #ef4444;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'DM Sans', sans-serif;
+  min-height: 100vh;
+  padding: 28px 20px;
+}
+
+.container { max-width: 1120px; margin: 0 auto; }
+
+.tag {
+  font: 600 10px/1 'JetBrains Mono', monospace;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 6px;
+}
+
+h1 {
+  font: 700 24px/1.2 'JetBrains Mono', monospace;
+  letter-spacing: -0.5px;
+  margin-bottom: 6px;
+}
+
+.subtitle {
+  font-size: 13px;
+  color: var(--dim);
+  line-height: 1.5;
+  max-width: 740px;
+  margin-bottom: 22px;
+}
+
+.subtitle strong.mul { color: var(--accent); }
+.subtitle strong.add { color: var(--accent2); }
+
+/* Scenario buttons */
+.scenarios { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.scenario-btn {
+  padding: 6px 15px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+  font: 400 11px/1 'JetBrains Mono', monospace;
+  transition: all 0.2s;
+}
+.scenario-btn.active {
+  border-color: var(--accent);
+  background: rgba(249,115,22,0.1);
+  color: var(--accent);
+  font-weight: 600;
+}
+.scenario-desc {
+  font-size: 11px; color: var(--dim); font-style: italic;
+  margin-bottom: 18px;
+}
+
+/* Controls panel */
+.controls {
+  display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-end;
+  padding: 14px 18px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+  margin-bottom: 16px;
+}
+.ctrl-group { flex: 1; min-width: 130; }
+.ctrl-header {
+  display: flex; justify-content: space-between; margin-bottom: 4px;
+}
+.ctrl-label { font: 400 10px/1 'JetBrains Mono', monospace; color: var(--dim); }
+.ctrl-val { font: 600 10px/1 'JetBrains Mono', monospace; color: var(--accent); }
+
+input[type=range] {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+  height: 6px;
+}
+
+.btn-secondary {
+  padding: 6px 14px; border-radius: 6px;
+  border: 1px solid var(--border); background: transparent;
+  color: var(--dim); cursor: pointer;
+  font: 400 10px/1 'JetBrains Mono', monospace;
+  transition: all 0.15s;
+}
+.btn-secondary:hover { border-color: var(--dim); color: var(--text); }
+
+/* Playback */
+.playback {
+  display: flex; align-items: center; gap: 14px;
+  padding: 10px 18px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+  margin-bottom: 16px;
+}
+.play-btn {
+  width: 34px; height: 34px; border-radius: 50%;
+  border: 2px solid var(--accent); background: transparent;
+  color: var(--accent); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 700;
+  transition: background 0.15s;
+}
+.play-btn.active { background: rgba(249,115,22,0.15); }
+.playback input[type=range] { flex: 1; }
+.time-display {
+  font: 600 13px/1 'JetBrains Mono', monospace;
+  color: var(--accent); min-width: 90px; text-align: right;
+}
+
+/* View tabs */
+.tabs { display: flex; gap: 4px; margin-bottom: 16px; }
+.tab-btn {
+  padding: 7px 16px; border-radius: 7px;
+  border: 1px solid var(--border); background: transparent;
+  color: var(--dim); cursor: pointer;
+  font: 400 11px/1 'JetBrains Mono', monospace;
+  transition: all 0.2s;
+}
+.tab-btn.active {
+  border-color: var(--accent);
+  background: rgba(249,115,22,0.1);
+  color: var(--accent); font-weight: 600;
+}
+
+/* Chart panels */
+.charts-row { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
+.chart-panel {
+  flex: 1; min-width: 340;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+  padding: 14px 8px 8px 8px;
+}
+.chart-panel-full { width: 100%; }
+.chart-title {
+  font: 600 12px/1 'JetBrains Mono', monospace;
+  color: var(--text); padding-left: 8px; margin-bottom: 4px;
+}
+.chart-sub {
+  font-size: 10px; color: var(--dim); padding-left: 8px; margin-bottom: 8px;
+}
+
+/* Bottom row */
+.bottom-row { display: flex; gap: 14px; flex-wrap: wrap; }
+.stat-box {
+  flex: 1; min-width: 220;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+  padding: 16px 18px;
+}
+.stat-box-title {
+  font: 600 12px/1 'JetBrains Mono', monospace;
+  color: var(--text); margin-bottom: 12px;
+}
+
+.conc-row { margin-bottom: 10px; }
+.conc-header { display: flex; justify-content: space-between; margin-bottom: 3px; }
+.conc-label { font: 400 10px/1 'JetBrains Mono', monospace; color: var(--dim); }
+.conc-val { font: 600 10px/1 'JetBrains Mono', monospace; }
+.conc-track {
+  height: 7px; background: var(--track); border-radius: 4px; overflow: hidden;
+}
+.conc-fill {
+  height: 100%; border-radius: 4px; transition: width 0.12s ease; opacity: 0.8;
+}
+
+.top-info {
+  font-size: 11px; color: var(--dim); line-height: 1.6; margin-top: 12px;
+}
+
+.legend { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.legend-item { display: flex; align-items: center; gap: 5px; }
+.legend-swatch { width: 10px; height: 10px; border-radius: 3px; }
+.legend-label { font: 400 11px/1 'JetBrains Mono', monospace; color: var(--dim); }
+
+.insight-box {
+  flex: 2; min-width: 300;
+  background: rgba(249,115,22,0.04);
+  border: 1px solid rgba(249,115,22,0.12);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  padding: 14px 18px;
+}
+.insight-title {
+  font: 600 11px/1 'JetBrains Mono', monospace;
+  color: var(--accent); margin-bottom: 6px;
+}
+.insight-text {
+  font-size: 12px; color: var(--dim); line-height: 1.6;
+}
+
+/* D3 overrides */
+.axis text { font-family: 'JetBrains Mono', monospace; }
+.axis path, .axis line { stroke: var(--border); }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="tag">Exponential Weights</div>
+  <h1>Additive vs Multiplicative — Distribution Narrowing</h1>
+  <p class="subtitle">
+    Compare how the sampling distribution concentrates under
+    <strong class="mul">multiplicative</strong> (exponential weights) vs
+    <strong class="add">additive</strong> (correctness counting) updates.
+  </p>
+
+  <div class="scenarios" id="scenarios"></div>
+  <p class="scenario-desc" id="scenarioDesc"></p>
+
+  <div class="controls">
+    <div class="ctrl-group">
+      <div class="ctrl-header"><span class="ctrl-label">Experts</span><span class="ctrl-val" id="expVal">6</span></div>
+      <input type="range" id="expSlider" min="2" max="10" step="1" value="6">
+    </div>
+    <div class="ctrl-group">
+      <div class="ctrl-header"><span class="ctrl-label">Rounds</span><span class="ctrl-val" id="rndVal">80</span></div>
+      <input type="range" id="rndSlider" min="20" max="200" step="5" value="80">
+    </div>
+    <div class="ctrl-group">
+      <div class="ctrl-header"><span class="ctrl-label">η</span><span class="ctrl-val" id="etaVal">0.40</span></div>
+      <input type="range" id="etaSlider" min="0.05" max="1.5" step="0.05" value="0.40">
+    </div>
+    <button class="btn-secondary" id="rerollBtn">Re-roll</button>
+  </div>
+
+  <div class="playback">
+    <button class="play-btn" id="playBtn">▶</button>
+    <input type="range" id="timeSlider" min="0" max="80" step="1" value="80">
+    <span class="time-display" id="timeDisplay">t = 80 / 80</span>
+  </div>
+
+  <div class="tabs" id="tabs"></div>
+
+  <div class="charts-row" id="chartsRow"></div>
+
+  <div class="bottom-row">
+    <div class="stat-box">
+      <div class="stat-box-title">Concentration</div>
+      <div class="conc-row">
+        <div class="conc-header">
+          <span class="conc-label">Multiplicative</span>
+          <span class="conc-val" id="mulConcVal" style="color:var(--accent)">0%</span>
+        </div>
+        <div class="conc-track"><div class="conc-fill" id="mulConcBar" style="background:var(--accent);width:0%"></div></div>
+      </div>
+      <div class="conc-row">
+        <div class="conc-header">
+          <span class="conc-label">Additive</span>
+          <span class="conc-val" id="addConcVal" style="color:var(--accent2)">0%</span>
+        </div>
+        <div class="conc-track"><div class="conc-fill" id="addConcBar" style="background:var(--accent2);width:0%"></div></div>
+      </div>
+      <div class="top-info" id="topInfo"></div>
+      <div class="legend" id="legend"></div>
+    </div>
+
+    <div class="insight-box">
+      <div class="insight-title">What to notice</div>
+      <p class="insight-text" id="insightText"></p>
+    </div>
+  </div>
+</div>
+
+<script>
+const PALETTE = ["#f97316","#06b6d4","#a78bfa","#22c55e","#f43f5e","#eab308","#ec4899","#14b8a6","#8b5cf6","#f59e0b"];
+const BG = "#06060b", BORDER = "#1a1a2e", DIM = "#5e5e78";
+
+const SCENARIOS = {
+  one_dominant: {
+    name: "One Dominant",
+    desc: "Expert 1 has 10% loss, others 40–70%. Distribution should collapse onto Expert 1.",
+    insight: "Hit play and watch the multiplicative stacked area rapidly collapse to a single color while the additive side takes much longer. The side-by-side bars view makes the gap visceral — bright (multiplicative) bars concentrate while faded (additive) bars stay stubbornly spread."
+  },
+  two_close: {
+    name: "Two Close",
+    desc: "Experts 1 & 2 both ~15% loss. The rest mediocre. Distribution splits between top two.",
+    insight: "Both methods eventually split mass between the two best experts, but multiplicative gets there faster and more decisively. The additive method's residual weight on bad experts is visible as persistent faded bars that linger."
+  },
+  all_similar: {
+    name: "All Similar",
+    desc: "Everyone 30–40% loss. No clear winner — distribution stays spread.",
+    insight: "Neither method can concentrate because there's no clear winner. But notice the additive distribution is even flatter — it has no mechanism to amplify small performance gaps, while multiplicative at least slightly separates them."
+  },
+  adversarial_shift: {
+    name: "Adversarial Shift",
+    desc: "Expert 1 great first half, terrible second half. Expert 2 always decent.",
+    insight: "This is the killer. After the flip, scrub the time slider slowly. Multiplicative rapidly shifts mass away from Expert 1. Additive stays stuck — Expert 1's large accumulated count acts as ballast that takes the entire second half to erode."
+  }
+};
+
+// State
+let state = { nExperts: 6, nRounds: 80, eta: 0.4, scenario: "one_dominant", currentT: 80, seed: 42, playing: false };
+let snapshots = [];
+let animId = null;
+
+// PRNG
+function mulberry32(a) {
+  return function() {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+function genLossRates(scenario, n, seed) {
+  const rng = mulberry32(seed + 100);
+  if (scenario === "one_dominant") {
+    const r = [0.10]; for (let i = 1; i < n; i++) r.push(0.40 + rng() * 0.30); return r;
+  }
+  if (scenario === "two_close") {
+    const r = [0.14, 0.16]; for (let i = 2; i < n; i++) r.push(0.45 + rng() * 0.25); return r;
+  }
+  if (scenario === "all_similar") {
+    const r = []; for (let i = 0; i < n; i++) r.push(0.30 + rng() * 0.10); return r;
+  }
+  return null;
+}
+
+function simulate() {
+  const { nExperts: N, nRounds: T, eta, scenario, seed } = state;
+  const rng = mulberry32(seed);
+  const isAdv = scenario === "adversarial_shift";
+  const rates = isAdv ? null : genLossRates(scenario, N, seed);
+  const half = Math.floor(T / 2);
+
+  let mulW = Array(N).fill(1), addW = Array(N).fill(1);
+  snapshots = [];
+
+  for (let t = 0; t <= T; t++) {
+    const mulTot = mulW.reduce((a, b) => a + b, 0);
+    const addTot = addW.reduce((a, b) => a + b, 0);
+    snapshots.push({
+      t,
+      mulProbs: mulW.map(w => w / mulTot),
+      addProbs: addW.map(w => w / addTot),
+    });
+    if (t === T) break;
+
+    const losses = Array(N);
+    if (isAdv) {
+      for (let i = 0; i < N; i++) {
+        if (i === 0) losses[i] = t < half ? (rng() < 0.10 ? 1 : 0) : (rng() < 0.85 ? 1 : 0);
+        else if (i === 1) losses[i] = rng() < 0.20 ? 1 : 0;
+        else losses[i] = rng() < (0.40 + i * 0.05) ? 1 : 0;
+      }
+    } else {
+      for (let i = 0; i < N; i++) losses[i] = rng() < rates[i] ? 1 : 0;
+    }
+
+    for (let i = 0; i < N; i++) {
+      mulW[i] *= Math.exp(-eta * losses[i]);
+      if (losses[i] === 0) addW[i] += 1;
+    }
+  }
+}
+
+// --- UI ---
+
+let currentView = "stream";
+
+function buildScenarios() {
+  const el = document.getElementById("scenarios");
+  el.innerHTML = "";
+  for (const [key, val] of Object.entries(SCENARIOS)) {
+    const btn = document.createElement("button");
+    btn.className = "scenario-btn" + (state.scenario === key ? " active" : "");
+    btn.textContent = val.name;
+    btn.onclick = () => { state.scenario = key; state.currentT = 0; stopPlaying(); state.seed++; rebuild(); };
+    el.appendChild(btn);
+  }
+  document.getElementById("scenarioDesc").textContent = SCENARIOS[state.scenario].desc;
+}
+
+function buildTabs() {
+  const el = document.getElementById("tabs");
+  el.innerHTML = "";
+  [{ id: "stream", label: "Stacked Area" }, { id: "bars", label: "Side-by-Side Bars" }].forEach(tab => {
+    const btn = document.createElement("button");
+    btn.className = "tab-btn" + (currentView === tab.id ? " active" : "");
+    btn.textContent = tab.label;
+    btn.onclick = () => { currentView = tab.id; buildTabs(); renderCharts(); };
+    el.appendChild(btn);
+  });
+}
+
+function buildLegend() {
+  const el = document.getElementById("legend");
+  el.innerHTML = "";
+  for (let i = 0; i < state.nExperts; i++) {
+    const item = document.createElement("div");
+    item.className = "legend-item";
+    item.innerHTML = `<div class="legend-swatch" style="background:${PALETTE[i]}"></div><span class="legend-label">E${i + 1}</span>`;
+    el.appendChild(item);
+  }
+}
+
+function entropy(probs) {
+  const n = probs.length;
+  const maxE = Math.log2(n);
+  const e = -probs.reduce((s, p) => s + (p > 1e-10 ? p * Math.log2(p) : 0), 0);
+  return maxE > 0 ? e / maxE : 0;
+}
+
+function updateStats() {
+  const snap = snapshots[Math.min(state.currentT, snapshots.length - 1)];
+  const mulRatio = entropy(snap.mulProbs);
+  const addRatio = entropy(snap.addProbs);
+  const mulConc = ((1 - mulRatio) * 100).toFixed(0);
+  const addConc = ((1 - addRatio) * 100).toFixed(0);
+
+  document.getElementById("mulConcVal").textContent = mulConc + "%";
+  document.getElementById("mulConcBar").style.width = (1 - mulRatio) * 100 + "%";
+  document.getElementById("addConcVal").textContent = addConc + "%";
+  document.getElementById("addConcBar").style.width = (1 - addRatio) * 100 + "%";
+
+  const mulTop = snap.mulProbs.indexOf(Math.max(...snap.mulProbs));
+  const addTop = snap.addProbs.indexOf(Math.max(...snap.addProbs));
+
+  document.getElementById("topInfo").innerHTML =
+    `<strong style="color:var(--accent)">Mul top:</strong> <span style="color:${PALETTE[mulTop]}">Expert ${mulTop + 1}</span> at <span style="font-family:'JetBrains Mono',monospace;font-weight:600">${(snap.mulProbs[mulTop] * 100).toFixed(1)}%</span><br>` +
+    `<strong style="color:var(--accent2)">Add top:</strong> <span style="color:${PALETTE[addTop]}">Expert ${addTop + 1}</span> at <span style="font-family:'JetBrains Mono',monospace;font-weight:600">${(snap.addProbs[addTop] * 100).toFixed(1)}%</span>`;
+
+  document.getElementById("insightText").textContent = SCENARIOS[state.scenario].insight;
+  document.getElementById("timeDisplay").textContent = `t = ${state.currentT} / ${state.nRounds}`;
+}
+
+function drawStackedArea(container, probKey, label, accentColor) {
+  const rect = container.getBoundingClientRect();
+  const width = Math.max(300, rect.width - 8);
+  const height = 260;
+  const m = { top: 10, right: 14, bottom: 26, left: 36 };
+  const w = width - m.left - m.right, h = height - m.top - m.bottom;
+
+  container.innerHTML = "";
+  const svg = d3.select(container).append("svg").attr("width", width).attr("height", height);
+  const g = svg.append("g").attr("transform", `translate(${m.left},${m.top})`);
+
+  const keys = d3.range(state.nExperts);
+  const data = snapshots.map(s => {
+    const obj = { t: s.t };
+    s[probKey].forEach((p, i) => obj[i] = p);
+    return obj;
+  });
+
+  const stack = d3.stack().keys(keys).offset(d3.stackOffsetNone);
+  const series = stack(data);
+
+  const x = d3.scaleLinear().domain([0, snapshots.length - 1]).range([0, w]);
+  const y = d3.scaleLinear().domain([0, 1]).range([h, 0]);
+
+  const area = d3.area()
+    .x(d => x(d.data.t))
+    .y0(d => y(d[0]))
+    .y1(d => y(d[1]))
+    .curve(d3.curveMonotoneX);
+
+  series.forEach((s, i) => {
+    g.append("path").datum(s).attr("d", area)
+      .attr("fill", PALETTE[i]).attr("opacity", 0.72)
+      .attr("stroke", BG).attr("stroke-width", 0.5);
+  });
+
+  if (state.currentT <= snapshots.length - 1) {
+    g.append("line")
+      .attr("x1", x(state.currentT)).attr("x2", x(state.currentT))
+      .attr("y1", 0).attr("y2", h)
+      .attr("stroke", "#fff").attr("stroke-width", 1.5)
+      .attr("stroke-dasharray", "4 3").attr("opacity", 0.5);
+  }
+
+  g.append("g").attr("transform", `translate(0,${h})`)
+    .call(d3.axisBottom(x).ticks(6).tickSize(-h))
+    .call(g => g.selectAll("line").attr("stroke", BORDER).attr("opacity", 0.3))
+    .call(g => g.selectAll("text").attr("fill", DIM).attr("font-size", 8))
+    .call(g => g.select(".domain").remove());
+
+  g.append("g")
+    .call(d3.axisLeft(y).ticks(4).tickSize(-w).tickFormat(d => (d * 100) + "%"))
+    .call(g => g.selectAll("line").attr("stroke", BORDER).attr("opacity", 0.3))
+    .call(g => g.selectAll("text").attr("fill", DIM).attr("font-size", 8))
+    .call(g => g.select(".domain").remove());
+
+  g.append("text").attr("x", 6).attr("y", 14)
+    .attr("fill", accentColor).attr("font-size", 11).attr("font-weight", 700)
+    .attr("font-family", "'JetBrains Mono', monospace")
+    .text(label);
+}
+
+function drawBars(container) {
+  const snap = snapshots[Math.min(state.currentT, snapshots.length - 1)];
+  const rect = container.getBoundingClientRect();
+  const width = Math.max(400, rect.width - 16);
+  const N = state.nExperts;
+  const barH = Math.min(20, (280 - 40) / (N * 2 + N));
+  const gap = 2, groupGap = 10;
+  const labelW = 52, rightPad = 60;
+  const maxBarW = width - labelW - rightPad;
+  const totalH = N * (barH * 2 + gap) + (N - 1) * groupGap + 40;
+
+  container.innerHTML = "";
+  const svg = d3.select(container).append("svg").attr("width", width).attr("height", totalH);
+
+  // Header
+  svg.append("text").attr("x", labelW + 4).attr("y", 14)
+    .attr("fill", "#f97316").attr("font-size", 9)
+    .attr("font-family", "'JetBrains Mono', monospace").attr("font-weight", 600)
+    .text("Multiplicative");
+  svg.append("text").attr("x", labelW + maxBarW / 2 + 20).attr("y", 14)
+    .attr("fill", "#06b6d4").attr("font-size", 9)
+    .attr("font-family", "'JetBrains Mono', monospace").attr("font-weight", 600)
+    .text("Additive");
+
+  for (let i = 0; i < N; i++) {
+    const y = 26 + i * (barH * 2 + gap + groupGap);
+    const mulP = snap.mulProbs[i], addP = snap.addProbs[i];
+
+    svg.append("text").attr("x", labelW - 6).attr("y", y + barH)
+      .attr("text-anchor", "end").attr("fill", PALETTE[i])
+      .attr("font-size", 11).attr("font-weight", 600)
+      .attr("font-family", "'JetBrains Mono', monospace")
+      .attr("dominant-baseline", "middle").text("E" + (i + 1));
+
+    // Mul bar
+    svg.append("rect").attr("x", labelW).attr("y", y)
+      .attr("width", Math.max(1, mulP * maxBarW)).attr("height", barH)
+      .attr("rx", 3).attr("fill", PALETTE[i]).attr("opacity", 0.85);
+    svg.append("text").attr("x", labelW + Math.max(1, mulP * maxBarW) + 4).attr("y", y + barH / 2 + 1)
+      .attr("fill", DIM).attr("font-size", 9)
+      .attr("font-family", "'JetBrains Mono', monospace")
+      .attr("dominant-baseline", "middle").text((mulP * 100).toFixed(1) + "%");
+
+    // Add bar
+    svg.append("rect").attr("x", labelW).attr("y", y + barH + gap)
+      .attr("width", Math.max(1, addP * maxBarW)).attr("height", barH)
+      .attr("rx", 3).attr("fill", PALETTE[i]).attr("opacity", 0.35);
+    svg.append("text").attr("x", labelW + Math.max(1, addP * maxBarW) + 4).attr("y", y + barH + gap + barH / 2 + 1)
+      .attr("fill", DIM).attr("font-size", 9).attr("opacity", 0.6)
+      .attr("font-family", "'JetBrains Mono', monospace")
+      .attr("dominant-baseline", "middle").text((addP * 100).toFixed(1) + "%");
+  }
+}
+
+function renderCharts() {
+  const row = document.getElementById("chartsRow");
+  row.innerHTML = "";
+
+  if (currentView === "stream") {
+    const panel1 = document.createElement("div");
+    panel1.className = "chart-panel";
+    panel1.innerHTML = `<div class="chart-title" style="color:var(--accent)">Multiplicative</div><div class="chart-sub">Probability mass over time — exponential weights</div>`;
+    const c1 = document.createElement("div"); panel1.appendChild(c1);
+    row.appendChild(panel1);
+
+    const panel2 = document.createElement("div");
+    panel2.className = "chart-panel";
+    panel2.innerHTML = `<div class="chart-title" style="color:var(--accent2)">Additive</div><div class="chart-sub">Probability mass over time — correctness counting</div>`;
+    const c2 = document.createElement("div"); panel2.appendChild(c2);
+    row.appendChild(panel2);
+
+    requestAnimationFrame(() => {
+      drawStackedArea(c1, "mulProbs", "", "#f97316");
+      drawStackedArea(c2, "addProbs", "", "#06b6d4");
+    });
+  } else {
+    const panel = document.createElement("div");
+    panel.className = "chart-panel chart-panel-full";
+    panel.innerHTML = `<div class="chart-title">Distribution at t = ${state.currentT}</div><div class="chart-sub"><span style="color:var(--accent)">■</span> Multiplicative (bright) &nbsp; <span style="color:var(--accent2)">■</span> Additive (faded)</div>`;
+    const c = document.createElement("div"); panel.appendChild(c);
+    row.appendChild(panel);
+    requestAnimationFrame(() => drawBars(c));
+  }
+
+  updateStats();
+}
+
+function stopPlaying() {
+  state.playing = false;
+  if (animId) { clearInterval(animId); animId = null; }
+  document.getElementById("playBtn").textContent = "▶";
+  document.getElementById("playBtn").classList.remove("active");
+}
+
+function startPlaying() {
+  if (state.currentT >= state.nRounds) state.currentT = 0;
+  state.playing = true;
+  document.getElementById("playBtn").textContent = "⏸";
+  document.getElementById("playBtn").classList.add("active");
+  animId = setInterval(() => {
+    if (state.currentT >= state.nRounds) { stopPlaying(); return; }
+    state.currentT++;
+    document.getElementById("timeSlider").value = state.currentT;
+    renderCharts();
+  }, 80);
+}
+
+function rebuild() {
+  simulate();
+  document.getElementById("timeSlider").max = state.nRounds;
+  document.getElementById("timeSlider").value = state.currentT;
+  document.getElementById("expVal").textContent = state.nExperts;
+  document.getElementById("rndVal").textContent = state.nRounds;
+  document.getElementById("etaVal").textContent = state.eta.toFixed(2);
+  buildScenarios();
+  buildLegend();
+  renderCharts();
+}
+
+// Wire up controls
+document.getElementById("expSlider").oninput = e => { state.nExperts = +e.target.value; state.currentT = 0; stopPlaying(); state.seed++; rebuild(); };
+document.getElementById("rndSlider").oninput = e => { state.nRounds = +e.target.value; state.currentT = 0; stopPlaying(); rebuild(); };
+document.getElementById("etaSlider").oninput = e => { state.eta = +e.target.value; state.currentT = 0; stopPlaying(); rebuild(); };
+document.getElementById("rerollBtn").onclick = () => { state.seed += 7; rebuild(); };
+document.getElementById("playBtn").onclick = () => { state.playing ? stopPlaying() : startPlaying(); };
+document.getElementById("timeSlider").oninput = e => { state.currentT = +e.target.value; stopPlaying(); renderCharts(); };
+
+// Init
+buildTabs();
+rebuild();
+
+window.addEventListener("resize", () => renderCharts());
+</script>
+
+</body>
+</html>

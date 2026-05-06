@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Optimizer comparison with level sets</title>
+<style>
+:root {
+  --color-text-primary: #2C2C2A;
+  --color-text-secondary: #5F5E5A;
+  --color-text-tertiary: #888780;
+  --color-background-primary: #FFFFFF;
+  --color-background-secondary: #F5F4EE;
+  --color-border-tertiary: rgba(0,0,0,0.10);
+  --color-border-secondary: rgba(0,0,0,0.22);
+  --color-text-warning: #BA7517;
+  --border-radius-md: 8px;
+  --border-radius-lg: 12px;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-mono: "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-text-primary: #E5E4DD;
+    --color-text-secondary: #9C9A92;
+    --color-text-tertiary: #6F6E68;
+    --color-background-primary: #1A1A18;
+    --color-background-secondary: #2C2C2A;
+    --color-border-tertiary: rgba(255,255,255,0.10);
+    --color-border-secondary: rgba(255,255,255,0.24);
+  }
+}
+* { box-sizing: border-box; }
+body {
+  font-family: var(--font-sans);
+  color: var(--color-text-primary);
+  background: var(--color-background-primary);
+  max-width: 760px;
+  margin: 40px auto;
+  padding: 0 20px 60px;
+  line-height: 1.6;
+}
+h1 { font-size: 24px; font-weight: 500; margin: 0 0 8px; }
+p.intro { color: var(--color-text-secondary); font-size: 14px; margin: 0 0 28px; }
+button {
+  padding: 7px 14px;
+  font-family: inherit;
+  font-size: 13px;
+  background: transparent;
+  color: var(--color-text-primary);
+  border: 0.5px solid var(--color-border-secondary);
+  border-radius: var(--border-radius-md);
+  cursor: pointer;
+}
+button:hover { background: var(--color-background-secondary); }
+button:active { transform: scale(0.98); }
+input[type="range"] { width: 100%; height: 4px; -webkit-appearance: none; appearance: none; background: var(--color-border-tertiary); border-radius: 2px; outline: none; }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--color-text-primary); cursor: pointer; }
+input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--color-text-primary); cursor: pointer; border: none; }
+input[type="checkbox"] { accent-color: var(--color-text-primary); }
+input[type="text"], select {
+  padding: 6px 10px;
+  font-family: inherit;
+  font-size: 13px;
+  border: 0.5px solid var(--color-border-secondary);
+  border-radius: var(--border-radius-md);
+  background: var(--color-background-primary);
+  color: var(--color-text-primary);
+}
+code { font-family: var(--font-mono); background: var(--color-background-secondary); padding: 1px 5px; border-radius: 3px; font-size: 12px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+
+.preset-section { margin-bottom: 12px; }
+.preset-section > label { display: block; font-size: 13px; color: var(--color-text-secondary); margin-bottom: 6px; font-weight: 500; }
+.row { display: flex; gap: 8px; align-items: center; }
+.custom-section { background: var(--color-background-secondary); padding: 10px 12px; border-radius: var(--border-radius-md); margin: 8px 0; font-size: 12px; }
+.custom-section .row { margin-top: 6px; }
+.hint { color: var(--color-text-tertiary); font-size: 12px; line-height: 1.5; }
+.err { color: var(--color-text-warning); font-size: 12px; margin-top: 4px; min-height: 16px; }
+.custom-section input[type="text"] { flex: 1; font-family: var(--font-mono); font-size: 12px; }
+.legend { display: flex; gap: 8px; align-items: center; font-size: 13px; margin-bottom: 12px; flex-wrap: wrap; }
+.legend-item { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; padding: 4px 10px; border-radius: var(--border-radius-md); border: 0.5px solid var(--color-border-tertiary); }
+.legend-item.off { opacity: 0.4; }
+.legend-item .pf-tag { font-size: 10px; color: var(--color-text-tertiary); font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; }
+.swatch { display: inline-block; width: 16px; height: 2px; vertical-align: middle; }
+.stats { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; margin: 12px 0; padding: 10px 14px; background: var(--color-background-secondary); border-radius: var(--border-radius-md); font-variant-numeric: tabular-nums; }
+.stat { display: inline-flex; gap: 6px; align-items: baseline; }
+.stat .name { font-weight: 500; }
+.stat .val { color: var(--color-text-secondary); }
+.controls { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 12px 0; }
+.ctrl { display: flex; flex-direction: column; gap: 6px; }
+.ctrl-label { font-size: 13px; color: var(--color-text-secondary); display: flex; justify-content: space-between; align-items: baseline; }
+.ctrl-label .val { color: var(--color-text-primary); font-variant-numeric: tabular-nums; }
+.button-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.canvas-wrap { background: var(--color-background-secondary); border-radius: var(--border-radius-lg); padding: 12px; }
+.canvas-wrap.tight { padding: 8px 12px; }
+.canvas-wrap canvas { display: block; width: 100%; }
+.notes { margin-top: 32px; padding: 16px 18px; background: var(--color-background-secondary); border-radius: var(--border-radius-md); font-size: 13px; color: var(--color-text-secondary); }
+.notes strong { color: var(--color-text-primary); }
+.notes p { margin: 0 0 8px; }
+.notes p:last-child { margin-bottom: 0; }
+</style>
+</head>
+<body>
+
+<h1>Optimizer comparison with level sets</h1>
+<p class="intro">Vanilla GD, AdaGrad, RMSProp, Adam, and Coin Betting (COCOB) on user-defined non-stationary loss landscapes. Background contours are proper level sets of f(x, y, t), rendered each frame via marching squares. The first four optimizers share the η slider; COCOB ignores it — its effective step size emerges from accumulated wealth.</p>
+
+<div id="root">
+  <h2 class="sr-only">Non-stationary optimizer comparison with proper level-set contours.</h2>
+
+  <div class="preset-section">
+    <label>Loss landscape f(x, y, t)</label>
+    <div class="row">
+      <select id="preset-select">
+        <option value="drift">Drifting optimum (circular)</option>
+        <option value="illDrift">Ill-conditioned + drifting (κ=15)</option>
+        <option value="illDriftRot">Ill-conditioned + drifting + rotating (the mean one)</option>
+        <option value="rotate">Rotating curvature</option>
+        <option value="growing">Growing curvature κ(t)</option>
+        <option value="static">Static quadratic (reference)</option>
+        <option value="saddle">Saddle landscape</option>
+        <option value="custom">Custom expression…</option>
+      </select>
+      <span style="font-size: 12px; color: var(--color-text-secondary); margin-left: auto;">t = <span id="t-out">0</span></span>
+    </div>
+    <div class="custom-section" id="custom-wrap" style="display: none;">
+      <div class="hint">Enter a JavaScript expression in <code>x</code>, <code>y</code>, <code>t</code>. Math functions available unprefixed: <code>sin</code>, <code>cos</code>, <code>exp</code>, <code>log</code>, <code>sqrt</code>, <code>abs</code>, <code>**</code>.</div>
+      <div class="row">
+        <input type="text" id="custom-fn" value="0.5 * (8 * (x - 2*cos(0.04*t))**2 + (y - 1.5*sin(0.04*t))**2)">
+        <button id="apply">Apply</button>
+      </div>
+      <div class="err" id="err"></div>
+    </div>
+  </div>
+
+  <div class="legend" id="legend"></div>
+
+  <div class="canvas-wrap"><canvas id="main"></canvas></div>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="canvas-wrap tight" style="margin-bottom: 12px;"><canvas id="loss"></canvas></div>
+
+  <div class="controls">
+    <div class="ctrl">
+      <div class="ctrl-label"><span>Step size η <span style="color: var(--color-text-tertiary); font-size: 11px;">(GD/AdaGrad/RMSProp/Adam only)</span></span><span class="val" id="eta-out">0.150</span></div>
+      <input type="range" id="eta-input" min="0.005" max="1.0" step="0.005" value="0.150">
+    </div>
+    <div class="ctrl">
+      <div class="ctrl-label"><span>Steps per second</span><span class="val" id="speed-out">15</span></div>
+      <input type="range" id="speed-input" min="2" max="60" step="1" value="15">
+    </div>
+  </div>
+
+  <div class="button-row">
+    <button id="step-btn">Take 1 step</button>
+    <button id="run-btn">Run</button>
+    <button id="pause-btn" style="display: none;">Pause</button>
+    <button id="reset-btn">Reset</button>
+  </div>
+</div>
+
+<div class="notes">
+  <p><strong>About the rendering.</strong> The contours are computed each frame by sampling the loss function on an 80×48 grid and running marching squares to extract the iso-contours at 10 logarithmically-spaced levels (clamped to the 2nd–95th percentile to avoid noise from extreme values). For static loss landscapes this is overkill — but for non-stationary problems where the optimum drifts and curvature changes, contour-based rendering shows the changing geometry far more clearly than a heatmap. Try the "Saddle landscape" preset to see contours of a non-convex function.</p>
+  <p><strong>About COCOB.</strong> Coin Betting runs as a separate 1D algorithm on each coordinate (x and y), with no learning rate. Each coordinate maintains a running cumulative gradient θ, a max-gradient scale L, a sum-of-absolute-gradients G, and a "reward" R that tracks how much wealth the algorithm has accumulated relative to the starting point. The next iterate is <code>w₀ + (θ / (L · max(G+L, αL))) · (L + R)</code> with α = 100. On a static convex problem COCOB starts conservative and accelerates as it accumulates evidence; on drifting-optimum problems it struggles because the anchor w₀ is fixed (similar to AdaGrad's monotone-accumulator failure mode).</p>
+</div>
+
+<script>
+(function(){
+  const dpr = window.devicePixelRatio || 1;
+  function setup(id, w, h) {
+    const c = document.getElementById(id);
+    c.width = w * dpr; c.height = h * dpr;
+    c.style.height = h + 'px';
+    const cx = c.getContext('2d');
+    cx.scale(dpr, dpr);
+    return cx;
+  }
+  const W = 680, H = 380, W2 = 680, H2 = 140;
+  const ctx = setup('main', W, H);
+  const ctx2 = setup('loss', W2, H2);
+
+  const isDark = matchMedia('(prefers-color-scheme: dark)').matches;
+  const palette = isDark ? {
+    contour: '#3d3d3a', contourBold: '#5F5E5A',
+    optimum: '#EF9F27', optimumPath: 'rgba(239,159,39,0.4)',
+    text: '#E5E4DD', textSec: '#9C9A92',
+    axis: '#5F5E5A', axisLabel: '#9C9A92'
+  } : {
+    contour: '#D3D1C7', contourBold: '#888780',
+    optimum: '#BA7517', optimumPath: 'rgba(186,117,23,0.4)',
+    text: '#2C2C2A', textSec: '#5F5E5A',
+    axis: '#B4B2A9', axisLabel: '#888780'
+  };
+
+  const algos = [
+    { id: 'gd',     name: 'Vanilla GD',   color: isDark ? '#AFA9EC' : '#534AB7', parameterFree: false },
+    { id: 'ag',     name: 'AdaGrad',      color: isDark ? '#5DCAA5' : '#0F6E56', parameterFree: false },
+    { id: 'rms',    name: 'RMSProp',      color: isDark ? '#F0997B' : '#D85A30', parameterFree: false },
+    { id: 'adam',   name: 'Adam',         color: isDark ? '#ED93B1' : '#D4537E', parameterFree: false },
+    { id: 'cocob',  name: 'Coin Betting', color: isDark ? '#E5C26B' : '#B8902E', parameterFree: true  }
+  ];
+
+  const xMin = -5, xMax = 5, yMin = -3, yMax = 3;
+  const w2p = (x, y) => [(x - xMin)/(xMax - xMin)*W, (yMax - y)/(yMax - yMin)*H];
+
+  const presets = {
+    drift: {
+      f: (x, y, t) => { const xs = 2.5*Math.cos(0.04*t), ys = 1.5*Math.sin(0.04*t); return 0.5*(8*(x-xs)*(x-xs) + (y-ys)*(y-ys)); },
+      optimum: (t) => [2.5*Math.cos(0.04*t), 1.5*Math.sin(0.04*t)]
+    },
+    illDrift: {
+      // Condition number 15, optimum drifts on a circle. Forces per-coord adaptation + tracking simultaneously.
+      f: (x, y, t) => { const xs = 2*Math.cos(0.03*t), ys = 1.5*Math.sin(0.03*t); return 0.5*(15*(x-xs)*(x-xs) + (y-ys)*(y-ys)); },
+      optimum: (t) => [2*Math.cos(0.03*t), 1.5*Math.sin(0.03*t)]
+    },
+    illDriftRot: {
+      // Condition number 15 with rotating principal axes AND drifting optimum. The mean version.
+      f: (x, y, t) => {
+        const xs = 2*Math.cos(0.03*t), ys = 1.5*Math.sin(0.03*t);
+        const dx = x - xs, dy = y - ys;
+        const th = 0.02*t, c = Math.cos(th), s = Math.sin(th);
+        const a = dx*c + dy*s, b = -dx*s + dy*c;
+        return 0.5*(15*a*a + b*b);
+      },
+      optimum: (t) => [2*Math.cos(0.03*t), 1.5*Math.sin(0.03*t)]
+    },
+    rotate: {
+      f: (x, y, t) => { const a = 0.025*t, c = Math.cos(a), s = Math.sin(a); const xr = c*x - s*y, yr = s*x + c*y; return 0.5*(10*xr*xr + 0.5*yr*yr); },
+      optimum: () => [0, 0]
+    },
+    growing: {
+      f: (x, y, t) => { const k = 1 + 0.5*t; return 0.5*(k*x*x + y*y); },
+      optimum: () => [0, 0]
+    },
+    static: {
+      f: (x, y, t) => 0.5*(8*x*x + y*y),
+      optimum: () => [0, 0]
+    },
+    saddle: {
+      f: (x, y, t) => 0.5*(x*x + y*y) + Math.sin(1.5*x + 0.05*t)*Math.cos(1.5*y),
+      optimum: null
+    },
+    custom: { f: null, optimum: null }
+  };
+
+  let activePreset = 'drift';
+  let customFn = null;
+  let currentT = 0, eta = 0.15, stepsPerSec = 15;
+  let state, runHandle = null, optimumTrail = [];
+
+  // Starting position for all optimizers
+  const W0 = [-3.5, 2.0];
+
+  function fnAt(x, y, t) {
+    const p = presets[activePreset];
+    if (activePreset === 'custom') {
+      if (!customFn) return 0;
+      try { const v = customFn(x, y, t); return isFinite(v) ? v : 0; } catch(e) { return 0; }
+    }
+    return p.f(x, y, t);
+  }
+  function gradAt(x, y, t) {
+    const h = 1e-4;
+    return [(fnAt(x+h, y, t) - fnAt(x-h, y, t))/(2*h), (fnAt(x, y+h, t) - fnAt(x, y-h, t))/(2*h)];
+  }
+  function optimumAt(t) {
+    const p = presets[activePreset];
+    if (p.optimum) return p.optimum(t);
+    let ox = 0, oy = 0;
+    for (let i = 0; i < 80; i++) {
+      const g = gradAt(ox, oy, t);
+      const Gx = (i === 0 ? 0 : 1) + g[0]*g[0] + 1e-6;
+      const Gy = (i === 0 ? 0 : 1) + g[1]*g[1] + 1e-6;
+      ox -= 0.1*g[0]/Math.sqrt(Gx); oy -= 0.1*g[1]/Math.sqrt(Gy);
+      if (Math.abs(ox) > 100 || Math.abs(oy) > 100) break;
+    }
+    return [ox, oy];
+  }
+
+  function pickContourLevels() {
+    const cols = 30, rows = 18;
+    const samples = [];
+    for (let i = 0; i < cols; i++) {
+      for (let j = 0; j < rows; j++) {
+        const x = xMin + (i + 0.5)/cols*(xMax - xMin);
+        const y = yMax - (j + 0.5)/rows*(yMax - yMin);
+        const v = fnAt(x, y, currentT);
+        if (isFinite(v)) samples.push(v);
+      }
+    }
+    if (samples.length === 0) return [];
+    samples.sort((a, b) => a - b);
+    const minV = samples[Math.floor(samples.length * 0.02)];
+    const maxV = samples[Math.floor(samples.length * 0.95)];
+    if (maxV - minV < 1e-6) return [];
+    const levels = [];
+    if (minV > 0 && maxV / Math.max(minV, 1e-6) > 50) {
+      const lMin = Math.log(Math.max(minV, 1e-3));
+      const lMax = Math.log(maxV);
+      for (let i = 0; i < 10; i++) levels.push(Math.exp(lMin + (i + 0.5)/10 * (lMax - lMin)));
+    } else {
+      for (let i = 0; i < 10; i++) levels.push(minV + (i + 0.5)/10 * (maxV - minV));
+    }
+    return levels;
+  }
+
+  function drawContours() {
+    const cols = 80, rows = 48;
+    const cellW = (xMax - xMin)/cols;
+    const cellH = (yMax - yMin)/rows;
+    const grid = new Array(cols + 1);
+    for (let i = 0; i <= cols; i++) {
+      grid[i] = new Array(rows + 1);
+      const x = xMin + i*cellW;
+      for (let j = 0; j <= rows; j++) {
+        const y = yMin + j*cellH;
+        let v = fnAt(x, y, currentT);
+        if (!isFinite(v)) v = 1e9;
+        grid[i][j] = v;
+      }
+    }
+    const levels = pickContourLevels();
+    if (levels.length === 0) return;
+
+    function lerp(va, vb, level) {
+      const d = vb - va;
+      if (Math.abs(d) < 1e-12) return 0.5;
+      return (level - va) / d;
+    }
+    function gridToCanvas(gi, gj) {
+      const x = xMin + gi*cellW;
+      const y = yMin + gj*cellH;
+      return w2p(x, y);
+    }
+
+    for (let li = 0; li < levels.length; li++) {
+      const level = levels[li];
+      const isMajor = li % 3 === 0;
+      ctx.strokeStyle = isMajor ? palette.contourBold : palette.contour;
+      ctx.lineWidth = isMajor ? 0.8 : 0.5;
+      ctx.beginPath();
+      for (let i = 0; i < cols; i++) {
+        for (let j = 0; j < rows; j++) {
+          const v00 = grid[i][j];
+          const v10 = grid[i+1][j];
+          const v11 = grid[i+1][j+1];
+          const v01 = grid[i][j+1];
+          let idx = 0;
+          if (v00 >= level) idx |= 1;
+          if (v10 >= level) idx |= 2;
+          if (v11 >= level) idx |= 4;
+          if (v01 >= level) idx |= 8;
+          if (idx === 0 || idx === 15) continue;
+          if (idx === 5 || idx === 10) {
+            const mid = (v00 + v10 + v11 + v01) / 4;
+            if ((idx === 5 && mid < level) || (idx === 10 && mid >= level)) idx = (idx === 5) ? 10 : 5;
+          }
+          const top    = () => gridToCanvas(i + lerp(v00, v10, level), j);
+          const right  = () => gridToCanvas(i + 1, j + lerp(v10, v11, level));
+          const bottom = () => gridToCanvas(i + lerp(v01, v11, level), j + 1);
+          const left   = () => gridToCanvas(i, j + lerp(v00, v01, level));
+          let segs = [];
+          switch (idx) {
+            case 1:  segs = [[left(), top()]]; break;
+            case 2:  segs = [[top(), right()]]; break;
+            case 3:  segs = [[left(), right()]]; break;
+            case 4:  segs = [[right(), bottom()]]; break;
+            case 5:  segs = [[left(), top()], [right(), bottom()]]; break;
+            case 6:  segs = [[top(), bottom()]]; break;
+            case 7:  segs = [[left(), bottom()]]; break;
+            case 8:  segs = [[bottom(), left()]]; break;
+            case 9:  segs = [[bottom(), top()]]; break;
+            case 10: segs = [[top(), right()], [bottom(), left()]]; break;
+            case 11: segs = [[bottom(), right()]]; break;
+            case 12: segs = [[left(), right()]]; break;
+            case 13: segs = [[top(), right()]]; break;
+            case 14: segs = [[left(), top()]]; break;
+          }
+          for (const [a, b] of segs) {
+            ctx.moveTo(a[0], a[1]);
+            ctx.lineTo(b[0], b[1]);
+          }
+        }
+      }
+      ctx.stroke();
+    }
+  }
+
+  function reset() {
+    currentT = 0;
+    state = {};
+    for (const al of algos) {
+      state[al.id] = {
+        pos: [W0[0], W0[1]],
+        trail: [[W0[0], W0[1]]],
+        losses: [fnAt(W0[0], W0[1], 0)],
+        diverged: false,
+        enabled: legendEnabled[al.id],
+        // GD/AdaGrad/RMSProp/Adam state
+        Gx: 0, Gy: 0, vx: 0, vy: 0, mx: 0, my: 0, t: 0,
+        // COCOB state (per coordinate)
+        cocob_Lx: 1e-8, cocob_Ly: 1e-8,
+        cocob_Gx: 0, cocob_Gy: 0,
+        cocob_Rx: 0, cocob_Ry: 0,
+        cocob_thetaX: 0, cocob_thetaY: 0,
+        // For wealth tracking display
+        cocob_wealth: 1.0
+      };
+    }
+    optimumTrail = [optimumAt(0)];
+    if (runHandle) { clearInterval(runHandle); runHandle = null; togglePause(false); }
+    drawAll();
+  }
+
+  function stepOne(id, s) {
+    if (s.diverged) return;
+    const g = gradAt(s.pos[0], s.pos[1], currentT);
+    const eps = 1e-8;
+    let np;
+    if (id === 'gd') {
+      np = [s.pos[0] - eta*g[0], s.pos[1] - eta*g[1]];
+    } else if (id === 'ag') {
+      s.Gx += g[0]*g[0]; s.Gy += g[1]*g[1];
+      np = [s.pos[0] - eta*g[0]/Math.sqrt(s.Gx+eps), s.pos[1] - eta*g[1]/Math.sqrt(s.Gy+eps)];
+    } else if (id === 'rms') {
+      const beta = 0.9;
+      s.vx = beta*s.vx + (1-beta)*g[0]*g[0];
+      s.vy = beta*s.vy + (1-beta)*g[1]*g[1];
+      np = [s.pos[0] - eta*g[0]/Math.sqrt(s.vx+eps), s.pos[1] - eta*g[1]/Math.sqrt(s.vy+eps)];
+    } else if (id === 'adam') {
+      const b1 = 0.9, b2 = 0.999;
+      s.t += 1;
+      s.mx = b1*s.mx + (1-b1)*g[0]; s.my = b1*s.my + (1-b1)*g[1];
+      s.vx = b2*s.vx + (1-b2)*g[0]*g[0]; s.vy = b2*s.vy + (1-b2)*g[1]*g[1];
+      const c1 = 1 - Math.pow(b1, s.t), c2 = 1 - Math.pow(b2, s.t);
+      np = [s.pos[0] - eta*(s.mx/c1)/(Math.sqrt(s.vx/c2)+eps),
+            s.pos[1] - eta*(s.my/c1)/(Math.sqrt(s.vy/c2)+eps)];
+    } else if (id === 'cocob') {
+      // COCOB-Backprop (Orabona & Tommasi 2017), per coordinate.
+      // No learning rate — step size emerges from accumulated wealth.
+      const alpha = 100;
+      // Update L (max abs gradient) per coordinate
+      s.cocob_Lx = Math.max(s.cocob_Lx, Math.abs(g[0]));
+      s.cocob_Ly = Math.max(s.cocob_Ly, Math.abs(g[1]));
+      // Update G (cumulative abs gradient)
+      s.cocob_Gx += Math.abs(g[0]);
+      s.cocob_Gy += Math.abs(g[1]);
+      // Update Reward = max(Reward + (w - w0) * (-g), 0)
+      s.cocob_Rx = Math.max(0, s.cocob_Rx + (s.pos[0] - W0[0]) * (-g[0]));
+      s.cocob_Ry = Math.max(0, s.cocob_Ry + (s.pos[1] - W0[1]) * (-g[1]));
+      // Update theta = theta - g
+      s.cocob_thetaX -= g[0];
+      s.cocob_thetaY -= g[1];
+      // Compute next iterate: w0 + (theta / (L * max(G+L, alpha*L))) * (L + R)
+      const denomX = s.cocob_Lx * Math.max(s.cocob_Gx + s.cocob_Lx, alpha * s.cocob_Lx);
+      const denomY = s.cocob_Ly * Math.max(s.cocob_Gy + s.cocob_Ly, alpha * s.cocob_Ly);
+      np = [
+        W0[0] + (s.cocob_thetaX / denomX) * (s.cocob_Lx + s.cocob_Rx),
+        W0[1] + (s.cocob_thetaY / denomY) * (s.cocob_Ly + s.cocob_Ry)
+      ];
+      // Track wealth (sum of per-coord wealth) for display
+      s.cocob_wealth = 1 + (s.cocob_Rx + s.cocob_Ry);
+    }
+    if (Math.abs(np[0]) > 50 || Math.abs(np[1]) > 50 || !isFinite(np[0])) { s.diverged = true; return; }
+    s.pos = np;
+    s.trail.push(np.slice());
+    s.losses.push(fnAt(np[0], np[1], currentT));
+    if (s.trail.length > 250) { s.trail.shift(); s.losses.shift(); }
+  }
+
+  function step() {
+    let any = false;
+    for (const al of algos) {
+      const s = state[al.id];
+      const before = s.trail.length;
+      stepOne(al.id, s);
+      if (s.trail.length > before) any = true;
+    }
+    currentT += 1;
+    optimumTrail.push(optimumAt(currentT));
+    if (optimumTrail.length > 80) optimumTrail.shift();
+    drawAll();
+    return any;
+  }
+
+  function drawTrail(trail, color) {
+    if (!trail || trail.length < 1) return;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.6;
+    ctx.globalAlpha = 0.7;
+    ctx.beginPath();
+    for (let i = 0; i < trail.length; i++) {
+      const [px, py] = w2p(trail[i][0], trail[i][1]);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    for (let i = 0; i < trail.length; i++) {
+      const [px, py] = w2p(trail[i][0], trail[i][1]);
+      const isLast = i === trail.length - 1;
+      ctx.fillStyle = color;
+      ctx.globalAlpha = isLast ? 1 : 0.3;
+      ctx.beginPath();
+      ctx.arc(px, py, isLast ? 5 : 1.6, 0, 2*Math.PI);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawLossChart() {
+    ctx2.clearRect(0, 0, W2, H2);
+    const padL = 36, padR = 20, padT = 14, padB = 24;
+    const plotW = W2 - padL - padR, plotH = H2 - padT - padB;
+    ctx2.strokeStyle = palette.axis; ctx2.lineWidth = 0.5;
+    ctx2.beginPath();
+    ctx2.moveTo(padL, padT); ctx2.lineTo(padL, H2 - padB); ctx2.lineTo(W2 - padR, H2 - padB);
+    ctx2.stroke();
+    ctx2.fillStyle = palette.axisLabel;
+    ctx2.font = '11px system-ui, sans-serif';
+    ctx2.textAlign = 'left'; ctx2.textBaseline = 'top';
+    ctx2.fillText('loss (log)', padL + 4, padT - 2);
+    ctx2.textAlign = 'right'; ctx2.textBaseline = 'bottom';
+    ctx2.fillText('iteration →', W2 - padR, H2 - 6);
+
+    const enabled = algos.filter(al => state[al.id].enabled);
+    const allLosses = [];
+    let maxLen = 0;
+    for (const al of enabled) {
+      const ls = state[al.id].losses;
+      if (ls.length > maxLen) maxLen = ls.length;
+      for (const v of ls) if (isFinite(v) && v > 0) allLosses.push(v);
+    }
+    if (maxLen < 2 || allLosses.length === 0) {
+      ctx2.fillStyle = palette.textSec;
+      ctx2.font = '12px system-ui, sans-serif';
+      ctx2.textAlign = 'center'; ctx2.textBaseline = 'middle';
+      ctx2.fillText('Loss curves will appear as you take steps', W2/2, H2/2);
+      return;
+    }
+    const maxLoss = Math.max(...allLosses);
+    const minLoss = Math.max(1e-6, Math.min(...allLosses));
+    const logMax = Math.log(Math.max(maxLoss, minLoss * 10));
+    const logMin = Math.log(minLoss);
+    const range = logMax - logMin || 1;
+    const ly = (loss) => padT + (logMax - Math.log(Math.max(loss, 1e-6))) / range * plotH;
+    const lx = (i) => padL + (i / Math.max(maxLen - 1, 1)) * plotW;
+
+    for (const al of enabled) {
+      const ls = state[al.id].losses;
+      if (!ls || ls.length < 2) continue;
+      ctx2.strokeStyle = al.color; ctx2.lineWidth = 1.6; ctx2.globalAlpha = 0.9;
+      ctx2.beginPath();
+      for (let i = 0; i < ls.length; i++) {
+        const x = lx(i), y = ly(ls[i]);
+        if (i === 0) ctx2.moveTo(x, y); else ctx2.lineTo(x, y);
+      }
+      ctx2.stroke();
+      const li = ls.length - 1;
+      ctx2.fillStyle = al.color;
+      ctx2.beginPath();
+      ctx2.arc(lx(li), ly(ls[li]), 3.5, 0, 2*Math.PI);
+      ctx2.fill();
+    }
+    ctx2.globalAlpha = 1;
+  }
+
+  function drawAll() {
+    ctx.clearRect(0, 0, W, H);
+    drawContours();
+
+    if (optimumTrail.length > 1) {
+      ctx.strokeStyle = palette.optimumPath;
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      for (let i = 0; i < optimumTrail.length; i++) {
+        const [px, py] = w2p(optimumTrail[i][0], optimumTrail[i][1]);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    const [ox, oy] = optimumAt(currentT);
+    const [ocx, ocy] = w2p(ox, oy);
+    ctx.fillStyle = palette.optimum;
+    ctx.beginPath(); ctx.arc(ocx, ocy, 7, 0, 2*Math.PI); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(ocx-3, ocy); ctx.lineTo(ocx+3, ocy);
+    ctx.moveTo(ocx, ocy-3); ctx.lineTo(ocx, ocy+3);
+    ctx.stroke();
+
+    for (const al of algos) {
+      if (state[al.id].enabled) drawTrail(state[al.id].trail, al.color);
+    }
+    drawLossChart();
+
+    document.getElementById('t-out').textContent = currentT;
+    const statsEl = document.getElementById('stats');
+    statsEl.innerHTML = '';
+    for (const al of algos) {
+      if (!state[al.id].enabled) continue;
+      const s = state[al.id];
+      const last = s.losses[s.losses.length-1];
+      const item = document.createElement('span');
+      item.className = 'stat';
+      let valHtml;
+      if (s.diverged) valHtml = 'diverged';
+      else if (al.id === 'cocob') valHtml = 'loss = ' + last.toFixed(3) + ', wealth = ' + s.cocob_wealth.toFixed(2);
+      else valHtml = 'loss = ' + last.toFixed(3);
+      item.innerHTML = '<span class="name" style="color:' + al.color + ';">' + al.name + '</span>' +
+        '<span class="val">' + valHtml + '</span>';
+      statsEl.appendChild(item);
+    }
+  }
+
+  function togglePause(running) {
+    document.getElementById('run-btn').style.display = running ? 'none' : '';
+    document.getElementById('pause-btn').style.display = running ? '' : 'none';
+  }
+
+  const legendEnabled = { gd: true, ag: true, rms: true, adam: true, cocob: true };
+  const legendEl = document.getElementById('legend');
+  for (const al of algos) {
+    const lbl = document.createElement('label');
+    lbl.className = 'legend-item';
+    const tagHtml = al.parameterFree ? '<span class="pf-tag">no η</span>' : '';
+    lbl.innerHTML = '<input type="checkbox" checked style="margin: 0;"><span class="swatch" style="background:' + al.color + ';"></span><span style="color:' + al.color + ';font-weight:500;">' + al.name + '</span>' + tagHtml;
+    legendEl.appendChild(lbl);
+    const cb = lbl.querySelector('input');
+    cb.addEventListener('change', () => {
+      legendEnabled[al.id] = cb.checked;
+      state[al.id].enabled = cb.checked;
+      lbl.classList.toggle('off', !cb.checked);
+      drawAll();
+    });
+  }
+
+  function applyCustom() {
+    const expr = document.getElementById('custom-fn').value.trim();
+    const errEl = document.getElementById('err');
+    if (!expr) { errEl.textContent = 'Enter a function expression.'; return; }
+    try {
+      const fn = new Function('x', 'y', 't', 'with(Math){ return (' + expr + '); }');
+      const test = fn(0.1, 0.1, 0);
+      if (typeof test !== 'number' || !isFinite(test)) throw new Error('Function must return a finite number.');
+      customFn = fn;
+      errEl.textContent = '';
+      activePreset = 'custom';
+      reset();
+    } catch (e) { errEl.textContent = 'Error: ' + e.message; }
+  }
+
+  document.getElementById('preset-select').addEventListener('change', e => {
+    activePreset = e.target.value;
+    document.getElementById('custom-wrap').style.display = activePreset === 'custom' ? '' : 'none';
+    // Auto-adjust eta for ill-conditioned presets so vanilla GD doesn't diverge immediately.
+    // The user can crank it back up to see GD blow up if they want.
+    if (activePreset === 'illDrift' || activePreset === 'illDriftRot') {
+      eta = 0.06;
+      document.getElementById('eta-input').value = '0.060';
+      document.getElementById('eta-out').textContent = '0.060';
+    }
+    if (activePreset === 'custom' && !customFn) applyCustom();
+    else reset();
+  });
+  document.getElementById('apply').addEventListener('click', applyCustom);
+  document.getElementById('custom-fn').addEventListener('keydown', e => { if (e.key === 'Enter') applyCustom(); });
+
+  document.getElementById('eta-input').addEventListener('input', e => {
+    eta = parseFloat(e.target.value);
+    document.getElementById('eta-out').textContent = eta.toFixed(3);
+  });
+  document.getElementById('speed-input').addEventListener('input', e => {
+    stepsPerSec = parseFloat(e.target.value);
+    document.getElementById('speed-out').textContent = stepsPerSec.toFixed(0);
+    if (runHandle) { clearInterval(runHandle); runHandle = setInterval(stepLoop, 1000/stepsPerSec); }
+  });
+
+  function stepLoop() {
+    const ok = step();
+    if (!ok || currentT > 600) { clearInterval(runHandle); runHandle = null; togglePause(false); }
+  }
+
+  document.getElementById('step-btn').addEventListener('click', step);
+  document.getElementById('reset-btn').addEventListener('click', reset);
+  document.getElementById('run-btn').addEventListener('click', () => {
+    if (runHandle) return;
+    togglePause(true);
+    runHandle = setInterval(stepLoop, 1000/stepsPerSec);
+  });
+  document.getElementById('pause-btn').addEventListener('click', () => {
+    if (runHandle) { clearInterval(runHandle); runHandle = null; togglePause(false); }
+  });
+
+  reset();
+})();
+</script>
+</body>
+</html>

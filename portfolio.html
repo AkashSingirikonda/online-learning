@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exponential weights on a stock portfolio</title>
+<style>
+:root {
+  --color-text-primary: #2C2C2A;
+  --color-text-secondary: #5F5E5A;
+  --color-text-tertiary: #888780;
+  --color-background-primary: #FFFFFF;
+  --color-background-secondary: #F5F4EE;
+  --color-border-tertiary: rgba(0,0,0,0.10);
+  --color-border-secondary: rgba(0,0,0,0.22);
+  --color-text-warning: #BA7517;
+  --border-radius-md: 8px;
+  --border-radius-lg: 12px;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-mono: "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-text-primary: #E5E4DD;
+    --color-text-secondary: #9C9A92;
+    --color-text-tertiary: #6F6E68;
+    --color-background-primary: #1A1A18;
+    --color-background-secondary: #2C2C2A;
+    --color-border-tertiary: rgba(255,255,255,0.10);
+    --color-border-secondary: rgba(255,255,255,0.24);
+  }
+}
+* { box-sizing: border-box; }
+body {
+  font-family: var(--font-sans);
+  color: var(--color-text-primary);
+  background: var(--color-background-primary);
+  max-width: 760px;
+  margin: 40px auto;
+  padding: 0 20px 60px;
+  line-height: 1.6;
+}
+h1 { font-size: 24px; font-weight: 500; margin: 0 0 8px; }
+p.intro { color: var(--color-text-secondary); font-size: 14px; margin: 0 0 28px; }
+button {
+  padding: 7px 14px;
+  font-family: inherit;
+  font-size: 13px;
+  background: transparent;
+  color: var(--color-text-primary);
+  border: 0.5px solid var(--color-border-secondary);
+  border-radius: var(--border-radius-md);
+  cursor: pointer;
+}
+button:hover { background: var(--color-background-secondary); }
+button:active { transform: scale(0.98); }
+input[type="range"] { width: 100%; height: 4px; -webkit-appearance: none; appearance: none; background: var(--color-border-tertiary); border-radius: 2px; outline: none; }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--color-text-primary); cursor: pointer; }
+input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--color-text-primary); cursor: pointer; border: none; }
+select {
+  padding: 6px 10px;
+  font-family: inherit;
+  font-size: 13px;
+  border: 0.5px solid var(--color-border-secondary);
+  border-radius: var(--border-radius-md);
+  background: var(--color-background-primary);
+  color: var(--color-text-primary);
+}
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+
+.preset-section { margin-bottom: 12px; }
+.preset-section > label { display: block; font-size: 13px; color: var(--color-text-secondary); margin-bottom: 6px; font-weight: 500; }
+.row { display: flex; gap: 8px; align-items: center; }
+.legend { display: flex; gap: 8px; align-items: center; font-size: 13px; margin-bottom: 12px; flex-wrap: wrap; }
+.legend-item { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--border-radius-md); border: 0.5px solid var(--color-border-tertiary); }
+.swatch { display: inline-block; width: 16px; height: 2px; vertical-align: middle; }
+.swatch-block { display: inline-block; width: 12px; height: 12px; vertical-align: middle; border-radius: 2px; }
+.stats { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; margin: 12px 0; padding: 10px 14px; background: var(--color-background-secondary); border-radius: var(--border-radius-md); font-variant-numeric: tabular-nums; }
+.stat { display: inline-flex; gap: 6px; align-items: baseline; }
+.stat .name { font-weight: 500; }
+.stat .val { color: var(--color-text-secondary); }
+.controls { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin: 12px 0; }
+.ctrl { display: flex; flex-direction: column; gap: 6px; }
+.ctrl-label { font-size: 13px; color: var(--color-text-secondary); display: flex; justify-content: space-between; align-items: baseline; }
+.ctrl-label .val { color: var(--color-text-primary); font-variant-numeric: tabular-nums; }
+.button-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.canvas-wrap { background: var(--color-background-secondary); border-radius: var(--border-radius-lg); padding: 12px; margin-bottom: 10px; }
+.canvas-wrap canvas { display: block; width: 100%; }
+.chart-label { font-size: 12px; color: var(--color-text-tertiary); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.04em; }
+</style>
+</head>
+<body>
+
+<h1>Exponential weights on a stock portfolio</h1>
+<p class="intro">Five stocks following geometric Brownian motion with different drifts. Each day, exponential weights picks portfolio weights p<sub>t</sub> over the simplex. No information about which stock will be best is given in advance. Watch the algorithm redistribute weight toward whichever stock turns out to be the winner.</p>
+
+<div id="root">
+  <h2 class="sr-only">Exponential weights on a stock portfolio under geometric Brownian motion.</h2>
+
+  <div class="preset-section">
+    <label>Scenario</label>
+    <div class="row">
+      <select id="scenario-select">
+        <option value="normal">Normal — GBM with drift (the standard case)</option>
+        <option value="comeback">Comeback — one stock plunges, then surges</option>
+        <option value="oscillating">Oscillating drift — one stock flips direction repeatedly</option>
+      </select>
+      <select id="seed-select" style="margin-left: 8px;">
+        <option value="3">Seed 3</option>
+        <option value="0">Seed 0</option>
+        <option value="1">Seed 1</option>
+        <option value="2">Seed 2</option>
+        <option value="5">Seed 5</option>
+        <option value="7">Seed 7</option>
+        <option value="11">Seed 11</option>
+        <option value="13">Seed 13</option>
+        <option value="17">Seed 17</option>
+      </select>
+      <span style="font-size: 12px; color: var(--color-text-secondary); margin-left: auto;">day = <span id="t-out">0</span> / 750</span>
+    </div>
+    <div id="scenario-desc" style="font-size: 12px; color: var(--color-text-tertiary); margin-top: 6px; line-height: 1.45;"></div>
+  </div>
+
+  <div class="legend" id="stock-legend"></div>
+
+  <div class="canvas-wrap">
+    <div class="chart-label">Stock prices</div>
+    <canvas id="prices"></canvas>
+  </div>
+
+  <div class="canvas-wrap">
+    <div class="chart-label">Portfolio weights p<sub>t</sub> chosen by exponential weights</div>
+    <canvas id="weights"></canvas>
+  </div>
+
+  <div class="canvas-wrap">
+    <div class="chart-label">Cumulative wealth</div>
+    <canvas id="wealth"></canvas>
+    <div class="legend" style="margin-top: 8px; margin-bottom: 0;">
+      <span class="legend-item"><span class="swatch" style="background:#534AB7;"></span><span>Exponential weights</span></span>
+      <span class="legend-item"><span class="swatch" style="background:#BA7517;"></span><span>Best constant-rebalanced portfolio in hindsight</span></span>
+      <span class="legend-item"><span class="swatch" style="background:#888780;"></span><span>Best single stock in hindsight</span></span>
+      <span class="legend-item"><span class="swatch" style="background:#B4B2A9;"></span><span>Uniform portfolio (1/n)</span></span>
+    </div>
+  </div>
+
+  <div class="canvas-wrap">
+    <div class="chart-label">Cumulative regret of EW vs best CRP (log-wealth gap)</div>
+    <canvas id="regret"></canvas>
+    <div class="legend" style="margin-top: 8px; margin-bottom: 0;">
+      <span class="legend-item"><span class="swatch" style="background:#534AB7;"></span><span>EW regret</span></span>
+      <span class="legend-item"><span class="swatch" style="background:#888780;"></span><span>√(T log n) reference (theoretical bound shape)</span></span>
+    </div>
+  </div>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="controls">
+    <div class="ctrl">
+      <div class="ctrl-label"><span>Learning rate η</span><span class="val" id="eta-out">5.0</span></div>
+      <input type="range" id="eta-input" min="0.5" max="20" step="0.5" value="5">
+    </div>
+    <div class="ctrl">
+      <div class="ctrl-label"><span>Steps per second</span><span class="val" id="speed-out">25</span></div>
+      <input type="range" id="speed-input" min="2" max="60" step="1" value="25">
+    </div>
+    <div class="ctrl" style="justify-content: flex-end;">
+      <div class="button-row">
+        <button id="step-btn">Step</button>
+        <button id="run-btn">Run</button>
+        <button id="pause-btn" style="display: none;">Pause</button>
+        <button id="reset-btn">Reset</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const dpr = window.devicePixelRatio || 1;
+  function setup(id, w, h) {
+    const c = document.getElementById(id);
+    c.width = w * dpr; c.height = h * dpr;
+    c.style.height = h + 'px';
+    const cx = c.getContext('2d');
+    cx.scale(dpr, dpr);
+    return cx;
+  }
+  const W = 680;
+  const H_PRICE = 200, H_WEIGHT = 140, H_WEALTH = 200, H_REGRET = 160;
+  const ctxP = setup('prices', W, H_PRICE);
+  const ctxW = setup('weights', W, H_WEIGHT);
+  const ctxL = setup('wealth', W, H_WEALTH);
+  const ctxR = setup('regret', W, H_REGRET);
+
+  const isDark = matchMedia('(prefers-color-scheme: dark)').matches;
+  const palette = isDark ? {
+    axis: '#5F5E5A',
+    axisLabel: '#9C9A92',
+    grid: '#3d3d3a',
+    text: '#E5E4DD',
+    textSec: '#9C9A92',
+    refLine: '#888780',
+    bg: '#2C2C2A',
+    ew: '#AFA9EC',
+    crp: '#EF9F27',
+    bestStock: '#9C9A92',
+    uniform: '#6F6E68',
+  } : {
+    axis: '#B4B2A9',
+    axisLabel: '#888780',
+    grid: '#E5E3D8',
+    text: '#2C2C2A',
+    textSec: '#5F5E5A',
+    refLine: '#888780',
+    bg: '#F5F4EE',
+    ew: '#534AB7',
+    crp: '#BA7517',
+    bestStock: '#888780',
+    uniform: '#B4B2A9',
+  };
+
+  const STOCK_COLORS = isDark ? [
+    '#AFA9EC', '#5DCAA5', '#F0997B', '#7BB8E0', '#ED93B1'
+  ] : [
+    '#534AB7', '#0F6E56', '#B85C2C', '#2E7AB8', '#A03B7A'
+  ];
+
+  const T_MAX = 750;
+  const N_STOCKS = 5;
+  const DT = 1/252;
+  const SIGMA = 0.25;
+
+  function mulberry32(a) {
+    return function() {
+      let t = a += 0x6D2B79F5;
+      t = Math.imul(t ^ t >>> 15, t | 1);
+      t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function randn(rng) {
+    const u = Math.max(rng(), 1e-12);
+    const v = rng();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+
+  function generateStocks(seed, scenario) {
+    const rng = mulberry32(seed * 7919 + 1);
+
+    if (scenario === 'comeback') {
+      // One stock has a programmed crash then surge; others are normal GBM.
+      // Pick a random "comeback stock" idx so the visual identity isn't fixed.
+      const comebackIdx = Math.floor(rng() * N_STOCKS);
+
+      // Drifts for the non-comeback stocks: spread across a moderate range.
+      // The comeback stock's "average" drift is positive overall, but it gets
+      // most of its return in the second half.
+      const drifts = [];
+      for (let i = 0; i < N_STOCKS; i++) {
+        if (i === comebackIdx) drifts.push(0.20);  // overall positive but realized via comeback
+        else drifts.push(-0.05 + (i / Math.max(N_STOCKS - 1, 1)) * 0.20);  // -0.05 to +0.15
+      }
+
+      const prices = [new Array(N_STOCKS).fill(100)];
+      const CRASH_END = 180;     // crash from day 0 to 180
+      const RECOVERY_END = 390;  // recovers + extra growth from 180 to 390
+      for (let t = 0; t < T_MAX; t++) {
+        const next = [];
+        for (let i = 0; i < N_STOCKS; i++) {
+          let mu;
+          if (i === comebackIdx) {
+            if (t < CRASH_END) {
+              mu = -1.4;  // strong negative drift during crash
+            } else if (t < RECOVERY_END) {
+              mu = 1.8;   // strong positive drift during recovery
+            } else {
+              mu = 0.40;  // moderate continued growth
+            }
+          } else {
+            mu = drifts[i];
+          }
+          const z = randn(rng);
+          const drift = (mu - 0.5 * SIGMA * SIGMA) * DT;
+          const diffusion = SIGMA * Math.sqrt(DT) * z;
+          next.push(prices[t][i] * Math.exp(drift + diffusion));
+        }
+        prices.push(next);
+      }
+
+      const losses = [];
+      for (let t = 0; t < T_MAX; t++) {
+        const row = [];
+        for (let i = 0; i < N_STOCKS; i++) {
+          row.push(-Math.log(prices[t+1][i] / prices[t][i]));
+        }
+        losses.push(row);
+      }
+      return { prices, losses, drifts, scenarioMeta: { comebackIdx } };
+    }
+
+    if (scenario === 'oscillating') {
+      // One stock's drift flips sign on a roughly fixed period; others are normal.
+      const oscIdx = Math.floor(rng() * N_STOCKS);
+      const drifts = [];
+      for (let i = 0; i < N_STOCKS; i++) {
+        if (i === oscIdx) drifts.push(0.0);  // averages to zero, but oscillates
+        else drifts.push(-0.05 + (i / Math.max(N_STOCKS - 1, 1)) * 0.30);  // -0.05 to +0.25
+      }
+
+      const PERIOD = 30;       // ~30 days per half-cycle
+      const AMPLITUDE = 1.2;   // big swings (annualized drift +/-1.2)
+
+      const prices = [new Array(N_STOCKS).fill(100)];
+      for (let t = 0; t < T_MAX; t++) {
+        const next = [];
+        for (let i = 0; i < N_STOCKS; i++) {
+          let mu;
+          if (i === oscIdx) {
+            // Square-ish wave; sin keeps it smooth but pronounced
+            mu = AMPLITUDE * Math.sin(2 * Math.PI * t / (2 * PERIOD));
+          } else {
+            mu = drifts[i];
+          }
+          const z = randn(rng);
+          const drift = (mu - 0.5 * SIGMA * SIGMA) * DT;
+          const diffusion = SIGMA * Math.sqrt(DT) * z;
+          next.push(prices[t][i] * Math.exp(drift + diffusion));
+        }
+        prices.push(next);
+      }
+
+      const losses = [];
+      for (let t = 0; t < T_MAX; t++) {
+        const row = [];
+        for (let i = 0; i < N_STOCKS; i++) {
+          row.push(-Math.log(prices[t+1][i] / prices[t][i]));
+        }
+        losses.push(row);
+      }
+      return { prices, losses, drifts, scenarioMeta: { oscIdx } };
+    }
+
+    // Default: normal GBM with assorted drifts, shuffled
+    const drifts = [];
+    for (let i = 0; i < N_STOCKS; i++) {
+      drifts.push(-0.10 + (i / (N_STOCKS - 1)) * 0.45);
+    }
+    for (let i = drifts.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [drifts[i], drifts[j]] = [drifts[j], drifts[i]];
+    }
+    const prices = [new Array(N_STOCKS).fill(100)];
+    for (let t = 0; t < T_MAX; t++) {
+      const next = [];
+      for (let i = 0; i < N_STOCKS; i++) {
+        const z = randn(rng);
+        const drift = (drifts[i] - 0.5 * SIGMA * SIGMA) * DT;
+        const diffusion = SIGMA * Math.sqrt(DT) * z;
+        next.push(prices[t][i] * Math.exp(drift + diffusion));
+      }
+      prices.push(next);
+    }
+    const losses = [];
+    for (let t = 0; t < T_MAX; t++) {
+      const row = [];
+      for (let i = 0; i < N_STOCKS; i++) {
+        row.push(-Math.log(prices[t+1][i] / prices[t][i]));
+      }
+      losses.push(row);
+    }
+    return { prices, losses, drifts, scenarioMeta: {} };
+  }
+
+  // Compute the best constant-rebalanced portfolio in hindsight.
+  // Maximize sum_t log <w, r_t> over w in simplex, where r_t = exp(-ell_t) is the gross return vector.
+  // The EM update w_i_new = w_i * (1/T) * sum_t r_{t,i}/<w, r_t> is correct but converges slowly
+  // because daily gross returns r_{t,i} are close to 1 (stock returns are tiny on a daily basis),
+  // making the relative gradients between coordinates very close. We accelerate with a
+  // multiplicative step-size: w_i_new ∝ w_i * exp(ALPHA * (g_i/T - 1)) where ALPHA controls
+  // how aggressively we move toward the optimum. Continue until KKT is approximately satisfied.
+  function bestCRP(losses) {
+    const T = losses.length;
+    const n = losses[0].length;
+    const r = losses.map(row => row.map(l => Math.exp(-l)));
+
+    // Warm start: corner portfolio of the realized best single stock. This is a valid CRP
+    // and is a strong lower bound; starting from it ensures we never end up worse than it.
+    let bestStockIdx = 0;
+    let bestStockLogWealth = -Infinity;
+    for (let i = 0; i < n; i++) {
+      let lw = 0;
+      for (let t = 0; t < T; t++) lw += Math.log(r[t][i]);
+      if (lw > bestStockLogWealth) { bestStockLogWealth = lw; bestStockIdx = i; }
+    }
+    // Start from a slight perturbation of the corner so all coordinates can grow.
+    let w = new Array(n).fill(0.02);
+    w[bestStockIdx] = 1 - 0.02 * (n - 1);
+
+    // Accelerated multiplicative update.
+    const ALPHA = 200;  // scales the relative gradient signal; tuned for daily-return magnitudes
+    const ITERS = 2000;
+    for (let it = 0; it < ITERS; it++) {
+      // Compute g_i = sum_t r_{t,i} / <w, r_t>, which equals T at optimum for active i.
+      const g = new Array(n).fill(0);
+      for (let t = 0; t < T; t++) {
+        let dot = 0;
+        for (let i = 0; i < n; i++) dot += w[i] * r[t][i];
+        if (dot < 1e-15) dot = 1e-15;
+        for (let i = 0; i < n; i++) g[i] += r[t][i] / dot;
+      }
+      // Multiplicative step: amplify the deviation (g_i/T - 1) by ALPHA.
+      // Subtract max for numerical stability.
+      const dev = g.map(gi => gi / T - 1);
+      const maxDev = Math.max(...dev);
+      let z = 0;
+      const newW = new Array(n);
+      for (let i = 0; i < n; i++) {
+        newW[i] = w[i] * Math.exp(ALPHA * (dev[i] - maxDev));
+        z += newW[i];
+      }
+      for (let i = 0; i < n; i++) newW[i] /= z;
+      w = newW;
+    }
+
+    // Compute the wealth path of this fixed portfolio
+    const path = [1.0];
+    let wealth = 1.0;
+    for (let t = 0; t < T; t++) {
+      let dot = 0;
+      for (let i = 0; i < n; i++) dot += w[i] * r[t][i];
+      wealth *= dot;
+      path.push(wealth);
+    }
+    return { w, path };
+  }
+
+  let state = null;
+  let currentSeed = 3;
+  let currentScenario = 'normal';
+  let eta = 5.0;
+  let stepsPerSec = 25;
+  let runHandle = null;
+
+  const SCENARIO_DESCRIPTIONS = {
+    normal: 'Five stocks under standard geometric Brownian motion. Drifts are spread between −10% and +35% annualized. Watch EW track whichever stock gets the best realized return.',
+    comeback: 'One stock plunges hard for the first 60 days, then surges. Its overall realized return is among the best, but EW sees it as the worst stock for a long time. Watch whether EW recovers and shifts weight to it once the surge begins.',
+    oscillating: 'One stock\'s drift oscillates between strongly positive and strongly negative every ~30 days. EW with a fixed η will bounce around since it has unbounded memory of past gradients. The other stocks are normal GBM.',
+  };
+
+  function reset() {
+    if (runHandle) { clearInterval(runHandle); runHandle = null; togglePause(false); }
+    const { prices, losses, drifts, scenarioMeta } = generateStocks(currentSeed, currentScenario);
+    const crp = bestCRP(losses);
+    state = {
+      t: 0,
+      prices, losses, drifts, scenarioMeta,
+      cumLoss: new Array(N_STOCKS).fill(0),
+      p: new Array(N_STOCKS).fill(1 / N_STOCKS),
+      weightsHistory: [new Array(N_STOCKS).fill(1/N_STOCKS)],
+      ewWealth: 1.0,
+      ewWealthHistory: [1.0],
+      uniformWealth: 1.0,
+      uniformWealthHistory: [1.0],
+      bestStockWealth: 1.0,
+      bestStockWealthHistory: [1.0],
+      bestStockIdx: 0,
+      crpWeights: crp.w,
+      crpWealth: 1.0,
+      crpWealthHistory: crp.path,  // entire path computed offline; we'll index into it
+      regretHistory: [0.0],        // log(W_CRP) - log(W_EW)
+    };
+    document.getElementById('scenario-desc').textContent = SCENARIO_DESCRIPTIONS[currentScenario];
+    drawAll();
+  }
+
+  function step() {
+    if (state.t >= T_MAX) return false;
+    const t = state.t;
+    const portfolioLogReturn = -state.p.reduce((s, pi, i) => s + pi * state.losses[t][i], 0);
+    state.ewWealth *= Math.exp(portfolioLogReturn);
+    state.ewWealthHistory.push(state.ewWealth);
+
+    const uniformLogReturn = -state.losses[t].reduce((s, l) => s + l, 0) / N_STOCKS;
+    state.uniformWealth *= Math.exp(uniformLogReturn);
+    state.uniformWealthHistory.push(state.uniformWealth);
+
+    for (let i = 0; i < N_STOCKS; i++) state.cumLoss[i] += state.losses[t][i];
+
+    let bestIdx = 0;
+    for (let i = 1; i < N_STOCKS; i++) {
+      if (state.cumLoss[i] < state.cumLoss[bestIdx]) bestIdx = i;
+    }
+    state.bestStockIdx = bestIdx;
+    state.bestStockWealth = state.prices[t+1][bestIdx] / 100;
+    state.bestStockWealthHistory.push(state.bestStockWealth);
+
+    // Best CRP wealth at this time is just the precomputed path
+    state.crpWealth = state.crpWealthHistory[t+1];
+
+    // Cumulative regret in log-wealth terms
+    const regret = Math.log(state.crpWealth) - Math.log(state.ewWealth);
+    state.regretHistory.push(Math.max(0, regret));  // clamp to 0 for tiny numerical negatives
+
+    const minCum = Math.min(...state.cumLoss);
+    let z = 0;
+    const newP = new Array(N_STOCKS);
+    for (let i = 0; i < N_STOCKS; i++) {
+      newP[i] = Math.exp(-eta * (state.cumLoss[i] - minCum));
+      z += newP[i];
+    }
+    for (let i = 0; i < N_STOCKS; i++) newP[i] /= z;
+    state.p = newP;
+    state.weightsHistory.push([...newP]);
+
+    state.t++;
+    return true;
+  }
+
+  const PADDING = { left: 44, right: 16, top: 12, bottom: 24 };
+
+  function plotRect(W, H) {
+    return { x: PADDING.left, y: PADDING.top,
+             w: W - PADDING.left - PADDING.right,
+             h: H - PADDING.top - PADDING.bottom };
+  }
+
+  function drawAxes(ctx, W, H, xMax, yMin, yMax, drawXLabel) {
+    const r = plotRect(W, H);
+    ctx.strokeStyle = palette.axis;
+    ctx.lineWidth = 0.5;
+    ctx.beginPath();
+    ctx.moveTo(r.x, r.y);
+    ctx.lineTo(r.x, r.y + r.h);
+    ctx.lineTo(r.x + r.w, r.y + r.h);
+    ctx.stroke();
+
+    ctx.fillStyle = palette.axisLabel;
+    ctx.font = '11px ' + getComputedStyle(document.body).fontFamily;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    const yTicks = 4;
+    for (let i = 0; i <= yTicks; i++) {
+      const v = yMin + (yMax - yMin) * (i / yTicks);
+      const py = r.y + r.h - (i / yTicks) * r.h;
+      ctx.fillText(formatNum(v), r.x - 6, py);
+      ctx.strokeStyle = palette.grid;
+      ctx.lineWidth = 0.5;
+      ctx.setLineDash([2, 3]);
+      ctx.beginPath();
+      ctx.moveTo(r.x, py);
+      ctx.lineTo(r.x + r.w, py);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    const xTicks = 5;
+    for (let i = 0; i <= xTicks; i++) {
+      const v = (xMax * i / xTicks);
+      const px = r.x + (i / xTicks) * r.w;
+      ctx.fillText(Math.round(v).toString(), px, r.y + r.h + 6);
+    }
+    if (drawXLabel) {
+      ctx.fillText('day', r.x + r.w / 2, r.y + r.h + 18);
+    }
+  }
+
+  function formatNum(v) {
+    if (Math.abs(v) < 0.01 && v !== 0) return v.toExponential(1);
+    if (Math.abs(v) < 10) return v.toFixed(2);
+    return v.toFixed(0);
+  }
+
+  function xToPx(t, r) { return r.x + (t / T_MAX) * r.w; }
+
+  function drawPrices() {
+    ctxP.clearRect(0, 0, W, H_PRICE);
+    let yMin = Infinity, yMax = -Infinity;
+    for (const row of state.prices) for (const v of row) {
+      if (v < yMin) yMin = v;
+      if (v > yMax) yMax = v;
+    }
+    const yPad = (yMax - yMin) * 0.05;
+    yMin -= yPad; yMax += yPad;
+    const r = plotRect(W, H_PRICE);
+    drawAxes(ctxP, W, H_PRICE, T_MAX, yMin, yMax, false);
+    const yToPx = v => r.y + r.h - (v - yMin) / (yMax - yMin) * r.h;
+
+    ctxP.lineWidth = 1;
+    ctxP.globalAlpha = 0.18;
+    for (let i = 0; i < N_STOCKS; i++) {
+      ctxP.strokeStyle = STOCK_COLORS[i];
+      ctxP.beginPath();
+      for (let t = 0; t <= T_MAX; t++) {
+        const px = xToPx(t, r), py = yToPx(state.prices[t][i]);
+        if (t === 0) ctxP.moveTo(px, py); else ctxP.lineTo(px, py);
+      }
+      ctxP.stroke();
+    }
+    ctxP.globalAlpha = 1;
+
+    ctxP.lineWidth = 1.5;
+    for (let i = 0; i < N_STOCKS; i++) {
+      ctxP.strokeStyle = STOCK_COLORS[i];
+      ctxP.beginPath();
+      for (let t = 0; t <= state.t; t++) {
+        const px = xToPx(t, r), py = yToPx(state.prices[t][i]);
+        if (t === 0) ctxP.moveTo(px, py); else ctxP.lineTo(px, py);
+      }
+      ctxP.stroke();
+    }
+
+    if (state.t > 0) {
+      ctxP.strokeStyle = palette.refLine;
+      ctxP.lineWidth = 0.8;
+      ctxP.globalAlpha = 0.4;
+      ctxP.beginPath();
+      const px = xToPx(state.t, r);
+      ctxP.moveTo(px, r.y);
+      ctxP.lineTo(px, r.y + r.h);
+      ctxP.stroke();
+      ctxP.globalAlpha = 1;
+
+      for (let i = 0; i < N_STOCKS; i++) {
+        const py = yToPx(state.prices[state.t][i]);
+        ctxP.fillStyle = STOCK_COLORS[i];
+        ctxP.beginPath();
+        ctxP.arc(px, py, 3, 0, 2*Math.PI);
+        ctxP.fill();
+      }
+    }
+  }
+
+  function drawWeights() {
+    ctxW.clearRect(0, 0, W, H_WEIGHT);
+    const r = plotRect(W, H_WEIGHT);
+    drawAxes(ctxW, W, H_WEIGHT, T_MAX, 0, 1, false);
+    const yToPx = v => r.y + r.h - v * r.h;
+
+    if (state.weightsHistory.length < 2) return;
+
+    const T_now = state.weightsHistory.length - 1;
+    for (let i = 0; i < N_STOCKS; i++) {
+      ctxW.fillStyle = STOCK_COLORS[i];
+      ctxW.globalAlpha = 0.75;
+      ctxW.beginPath();
+      for (let t = 0; t <= T_now; t++) {
+        let cumTop = 0;
+        for (let k = 0; k <= i; k++) cumTop += state.weightsHistory[t][k];
+        const px = xToPx(t, r), py = yToPx(cumTop);
+        if (t === 0) ctxW.moveTo(px, py); else ctxW.lineTo(px, py);
+      }
+      for (let t = T_now; t >= 0; t--) {
+        let cumBot = 0;
+        for (let k = 0; k < i; k++) cumBot += state.weightsHistory[t][k];
+        const px = xToPx(t, r), py = yToPx(cumBot);
+        ctxW.lineTo(px, py);
+      }
+      ctxW.closePath();
+      ctxW.fill();
+    }
+    ctxW.globalAlpha = 1;
+
+    if (state.t > 0) {
+      ctxW.strokeStyle = palette.refLine;
+      ctxW.lineWidth = 0.8;
+      ctxW.globalAlpha = 0.4;
+      ctxW.beginPath();
+      const px = xToPx(state.t, r);
+      ctxW.moveTo(px, r.y);
+      ctxW.lineTo(px, r.y + r.h);
+      ctxW.stroke();
+      ctxW.globalAlpha = 1;
+    }
+  }
+
+  function drawWealth() {
+    ctxL.clearRect(0, 0, W, H_WEALTH);
+    let yMin = 1, yMax = 1;
+    const allSeries = [state.ewWealthHistory, state.bestStockWealthHistory, state.uniformWealthHistory, state.crpWealthHistory];
+    for (const s of allSeries) for (const v of s) {
+      if (v < yMin) yMin = v;
+      if (v > yMax) yMax = v;
+    }
+    const padR = (yMax - yMin) * 0.05;
+    const yLo = Math.min(yMin - padR, 0.7), yHi = yMax + padR;
+    const r = plotRect(W, H_WEALTH);
+    drawAxes(ctxL, W, H_WEALTH, T_MAX, yLo, yHi, true);
+    const yToPx = v => r.y + r.h - (v - yLo) / (yHi - yLo) * r.h;
+
+    // Reference line at wealth = 1
+    ctxL.strokeStyle = palette.refLine;
+    ctxL.lineWidth = 0.5;
+    ctxL.setLineDash([3, 3]);
+    ctxL.globalAlpha = 0.5;
+    ctxL.beginPath();
+    ctxL.moveTo(r.x, yToPx(1));
+    ctxL.lineTo(r.x + r.w, yToPx(1));
+    ctxL.stroke();
+    ctxL.setLineDash([]);
+    ctxL.globalAlpha = 1;
+
+    function drawLine(series, color, dash, width, length) {
+      const len = length === undefined ? series.length : Math.min(length, series.length);
+      if (len < 2) return;
+      ctxL.strokeStyle = color;
+      ctxL.lineWidth = width || 1.5;
+      if (dash) ctxL.setLineDash(dash); else ctxL.setLineDash([]);
+      ctxL.beginPath();
+      for (let t = 0; t < len; t++) {
+        const px = xToPx(t, r), py = yToPx(series[t]);
+        if (t === 0) ctxL.moveTo(px, py); else ctxL.lineTo(px, py);
+      }
+      ctxL.stroke();
+      ctxL.setLineDash([]);
+    }
+
+    // Three reference lines (uniform, best CRP, best stock) only drawn up to current t
+    drawLine(state.uniformWealthHistory, palette.uniform, null, 1.5);
+    drawLine(state.bestStockWealthHistory, palette.bestStock, [4, 3], 1.5);
+    drawLine(state.crpWealthHistory, palette.crp, null, 2, state.t + 1);
+    // EW (the one we're studying), drawn last so it's on top
+    drawLine(state.ewWealthHistory, palette.ew, null, 2.5);
+
+    if (state.t > 0) {
+      const last = state.ewWealthHistory.length - 1;
+      ctxL.fillStyle = palette.ew;
+      ctxL.beginPath();
+      ctxL.arc(xToPx(state.t, r), yToPx(state.ewWealthHistory[last]), 4, 0, 2*Math.PI);
+      ctxL.fill();
+    }
+
+    if (state.t > 0) {
+      ctxL.strokeStyle = palette.refLine;
+      ctxL.lineWidth = 0.8;
+      ctxL.globalAlpha = 0.4;
+      ctxL.beginPath();
+      const px = xToPx(state.t, r);
+      ctxL.moveTo(px, r.y);
+      ctxL.lineTo(px, r.y + r.h);
+      ctxL.stroke();
+      ctxL.globalAlpha = 1;
+    }
+  }
+
+  function stockDescriptor(i) {
+    if (currentScenario === 'comeback') {
+      if (state.scenarioMeta.comebackIdx === i) return 'crash + surge';
+      return `${(state.drifts[i] * 100).toFixed(0)}%/yr`;
+    }
+    if (currentScenario === 'oscillating') {
+      if (state.scenarioMeta.oscIdx === i) return 'oscillating drift';
+      return `${(state.drifts[i] * 100).toFixed(0)}%/yr`;
+    }
+    return `${(state.drifts[i] * 100).toFixed(0)}%/yr`;
+  }
+
+  function renderLegend() {
+    const lg = document.getElementById('stock-legend');
+    lg.innerHTML = '';
+    for (let i = 0; i < N_STOCKS; i++) {
+      const item = document.createElement('span');
+      item.className = 'legend-item';
+      const isBest = i === state.bestStockIdx && state.t > 0;
+      item.innerHTML =
+        '<span class="swatch-block" style="background:' + STOCK_COLORS[i] + ';"></span>' +
+        '<span style="color:' + STOCK_COLORS[i] + ';font-weight:500;">Stock ' + (i+1) + '</span>' +
+        '<span style="color:var(--color-text-tertiary);font-size:11px;">' + stockDescriptor(i) + '</span>' +
+        '<span style="color:var(--color-text-primary);font-variant-numeric:tabular-nums;">  ' + (state.p[i] * 100).toFixed(0) + '%</span>' +
+        (isBest ? '<span style="color:var(--color-text-warning);font-size:11px;font-weight:500;">  best</span>' : '');
+      lg.appendChild(item);
+    }
+  }
+
+  function renderStats() {
+    document.getElementById('t-out').textContent = state.t;
+    const statsEl = document.getElementById('stats');
+    statsEl.innerHTML = '';
+    const items = [
+      ['EW wealth',         state.ewWealth.toFixed(3),                     palette.ew],
+      ['best CRP wealth',   state.crpWealth.toFixed(3),                    palette.crp],
+      ['best stock wealth', state.bestStockWealth.toFixed(3),              palette.bestStock],
+      ['uniform wealth',    state.uniformWealth.toFixed(3),                palette.uniform],
+      ['regret (log)',      (Math.log(state.crpWealth) - Math.log(state.ewWealth)).toFixed(3), null],
+    ];
+    for (const [name, val, color] of items) {
+      const el = document.createElement('span');
+      el.className = 'stat';
+      el.innerHTML = '<span class="name"' + (color ? ' style="color:' + color + ';"' : '') + '>' + name + '</span>' +
+        '<span class="val">' + val + '</span>';
+      statsEl.appendChild(el);
+    }
+  }
+
+  function drawRegret() {
+    ctxR.clearRect(0, 0, W, H_REGRET);
+    const r = plotRect(W, H_REGRET);
+
+    // Compute empirical loss bound G for the reference curve.
+    // Use 99th percentile of |ell_t,i| over the entire (precomputed) loss matrix.
+    const allAbs = [];
+    for (const row of state.losses) for (const v of row) allAbs.push(Math.abs(v));
+    allAbs.sort((a, b) => a - b);
+    const G = allAbs[Math.floor(allAbs.length * 0.99)] || 0.05;
+
+    // EW regret bound: G * sqrt(2 * T * log n).
+    // Reference curve at time t: G * sqrt(2 * t * log(N_STOCKS))
+    const logN = Math.log(N_STOCKS);
+    const refAt = (t) => G * Math.sqrt(2 * t * logN);
+
+    // Compute y range from actual regret + reference
+    let yMax = 0;
+    for (const v of state.regretHistory) if (v > yMax) yMax = v;
+    const refMax = refAt(T_MAX);
+    yMax = Math.max(yMax, refMax) * 1.1;
+    if (yMax < 1e-3) yMax = 1;
+    drawAxes(ctxR, W, H_REGRET, T_MAX, 0, yMax, true);
+    const yToPx = v => r.y + r.h - (v - 0) / (yMax - 0) * r.h;
+
+    // Reference curve (full-width, faint)
+    ctxR.strokeStyle = palette.bestStock;
+    ctxR.lineWidth = 1.2;
+    ctxR.setLineDash([4, 3]);
+    ctxR.beginPath();
+    const STEPS = 100;
+    for (let s = 0; s <= STEPS; s++) {
+      const t = (s / STEPS) * T_MAX;
+      const px = xToPx(t, r);
+      const py = yToPx(refAt(t));
+      if (s === 0) ctxR.moveTo(px, py); else ctxR.lineTo(px, py);
+    }
+    ctxR.stroke();
+    ctxR.setLineDash([]);
+
+    // Actual regret curve (solid, prominent)
+    if (state.regretHistory.length >= 2) {
+      ctxR.strokeStyle = palette.ew;
+      ctxR.lineWidth = 2.5;
+      ctxR.beginPath();
+      for (let t = 0; t < state.regretHistory.length; t++) {
+        const px = xToPx(t, r);
+        const py = yToPx(state.regretHistory[t]);
+        if (t === 0) ctxR.moveTo(px, py); else ctxR.lineTo(px, py);
+      }
+      ctxR.stroke();
+
+      // Endpoint dot
+      const last = state.regretHistory.length - 1;
+      ctxR.fillStyle = palette.ew;
+      ctxR.beginPath();
+      ctxR.arc(xToPx(state.t, r), yToPx(state.regretHistory[last]), 4, 0, 2*Math.PI);
+      ctxR.fill();
+    }
+
+    // Today marker
+    if (state.t > 0) {
+      ctxR.strokeStyle = palette.refLine;
+      ctxR.lineWidth = 0.8;
+      ctxR.globalAlpha = 0.4;
+      ctxR.beginPath();
+      const px = xToPx(state.t, r);
+      ctxR.moveTo(px, r.y);
+      ctxR.lineTo(px, r.y + r.h);
+      ctxR.stroke();
+      ctxR.globalAlpha = 1;
+    }
+  }
+
+  function drawAll() {
+    drawPrices();
+    drawWeights();
+    drawWealth();
+    drawRegret();
+    renderLegend();
+    renderStats();
+  }
+
+  function togglePause(running) {
+    document.getElementById('run-btn').style.display = running ? 'none' : '';
+    document.getElementById('pause-btn').style.display = running ? '' : 'none';
+  }
+  function stepLoop() {
+    const ok = step();
+    if (!ok) { clearInterval(runHandle); runHandle = null; togglePause(false); }
+    drawAll();
+  }
+
+  document.getElementById('scenario-select').addEventListener('change', e => {
+    currentScenario = e.target.value;
+    reset();
+  });
+  document.getElementById('seed-select').addEventListener('change', e => {
+    currentSeed = +e.target.value;
+    reset();
+  });
+  document.getElementById('eta-input').addEventListener('input', e => {
+    eta = parseFloat(e.target.value);
+    document.getElementById('eta-out').textContent = eta.toFixed(1);
+  });
+  document.getElementById('speed-input').addEventListener('input', e => {
+    stepsPerSec = parseFloat(e.target.value);
+    document.getElementById('speed-out').textContent = stepsPerSec.toFixed(0);
+    if (runHandle) {
+      clearInterval(runHandle);
+      runHandle = setInterval(stepLoop, 1000/stepsPerSec);
+    }
+  });
+  document.getElementById('step-btn').addEventListener('click', () => { step(); drawAll(); });
+  document.getElementById('reset-btn').addEventListener('click', reset);
+  document.getElementById('run-btn').addEventListener('click', () => {
+    if (runHandle) return;
+    if (state.t >= T_MAX) reset();
+    togglePause(true);
+    runHandle = setInterval(stepLoop, 1000/stepsPerSec);
+  });
+  document.getElementById('pause-btn').addEventListener('click', () => {
+    if (runHandle) { clearInterval(runHandle); runHandle = null; togglePause(false); }
+  });
+
+  reset();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adam stuck, AMSGrad working — 2D version</title>
+<style>
+:root {
+  --color-text-primary: #2C2C2A;
+  --color-text-secondary: #5F5E5A;
+  --color-text-tertiary: #888780;
+  --color-background-primary: #FFFFFF;
+  --color-background-secondary: #F5F4EE;
+  --color-border-tertiary: rgba(0,0,0,0.10);
+  --color-border-secondary: rgba(0,0,0,0.22);
+  --color-text-warning: #BA7517;
+  --border-radius-md: 8px;
+  --border-radius-lg: 12px;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-mono: "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-text-primary: #E5E4DD;
+    --color-text-secondary: #9C9A92;
+    --color-text-tertiary: #6F6E68;
+    --color-background-primary: #1A1A18;
+    --color-background-secondary: #2C2C2A;
+    --color-border-tertiary: rgba(255,255,255,0.10);
+    --color-border-secondary: rgba(255,255,255,0.24);
+  }
+}
+* { box-sizing: border-box; }
+body {
+  font-family: var(--font-sans);
+  color: var(--color-text-primary);
+  background: var(--color-background-primary);
+  max-width: 760px;
+  margin: 40px auto;
+  padding: 0 20px 60px;
+  line-height: 1.6;
+}
+h1 { font-size: 24px; font-weight: 500; margin: 0 0 8px; }
+p.intro { color: var(--color-text-secondary); font-size: 14px; margin: 0 0 28px; }
+button {
+  padding: 7px 14px;
+  font-family: inherit;
+  font-size: 13px;
+  background: transparent;
+  color: var(--color-text-primary);
+  border: 0.5px solid var(--color-border-secondary);
+  border-radius: var(--border-radius-md);
+  cursor: pointer;
+}
+button:hover { background: var(--color-background-secondary); }
+button:active { transform: scale(0.98); }
+input[type="range"] { width: 100%; height: 4px; -webkit-appearance: none; appearance: none; background: var(--color-border-tertiary); border-radius: 2px; outline: none; }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--color-text-primary); cursor: pointer; }
+input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--color-text-primary); cursor: pointer; border: none; }
+code { font-family: var(--font-mono); background: var(--color-background-secondary); padding: 1px 5px; border-radius: 3px; font-size: 12px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+
+.row { display: flex; gap: 8px; align-items: center; }
+.legend { display: flex; gap: 8px; align-items: center; font-size: 13px; margin-bottom: 12px; flex-wrap: wrap; }
+.legend-item { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--border-radius-md); border: 0.5px solid var(--color-border-tertiary); }
+.swatch { display: inline-block; width: 16px; height: 2px; vertical-align: middle; }
+.stats { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; margin: 12px 0; padding: 10px 14px; background: var(--color-background-secondary); border-radius: var(--border-radius-md); font-variant-numeric: tabular-nums; }
+.stat { display: inline-flex; gap: 6px; align-items: baseline; }
+.stat .name { font-weight: 500; }
+.stat .val { color: var(--color-text-secondary); }
+.controls { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 16px; margin: 12px 0; }
+.ctrl { display: flex; flex-direction: column; gap: 6px; }
+.ctrl-label { font-size: 13px; color: var(--color-text-secondary); display: flex; justify-content: space-between; align-items: baseline; }
+.ctrl-label .val { color: var(--color-text-primary); font-variant-numeric: tabular-nums; }
+.button-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.canvas-wrap { background: var(--color-background-secondary); border-radius: var(--border-radius-lg); padding: 12px; margin-bottom: 10px; }
+.canvas-wrap canvas { display: block; width: 100%; }
+.chart-label { font-size: 12px; color: var(--color-text-tertiary); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.04em; }
+.construction { background: var(--color-background-secondary); padding: 10px 14px; border-radius: var(--border-radius-md); margin-bottom: 12px; font-size: 13px; color: var(--color-text-secondary); }
+.construction code { font-size: 12px; }
+@media (max-width: 700px) {
+  .controls { grid-template-columns: 1fr 1fr; }
+}
+</style>
+</head>
+<body>
+
+<h1>Adam stuck, AMSGrad working — 2D version</h1>
+<p class="intro">A 2D variant of the Adam failure mode. The gradient is a small constant pull toward (−1, −1), occasionally interrupted by a large spike whose direction rotates over time. Each spike inflates Adam's per-coordinate v in whichever direction it points; between spikes, those v values decay and Adam takes oversized steps when the next spike arrives. AMSGrad freezes the running max of v, so its step sizes stay calibrated.</p>
+
+<div id="root">
+  <h2 class="sr-only">2D trajectory comparison of OGD, Adam, and AMSGrad with rotating-direction gradient spikes.</h2>
+
+  <div class="construction">
+    <strong>The construction.</strong> Two-dimensional problem with <code>w ∈ [−1, 1]²</code>, optimum at <code>w* = (−1, −1)</code>. Most rounds the gradient is just the small drift <code>(d, d)</code> with <code>d = 0.5</code>. Every <code>K = 50</code> rounds a spike fires: the gradient becomes <code>(d + C·cos θ, d + C·sin θ)</code> where θ rotates from 0 to <code>2π·N_rot</code> across the run. Over a full rotation the spikes cancel on average, so they don't change the optimum — but they do dominate Adam's <code>v</code>.
+  </div>
+
+  <div class="legend" id="algo-legend">
+    <span class="legend-item"><span class="swatch" style="background:#0F6E56;"></span><span>OGD (auto-tuned η)</span></span>
+    <span class="legend-item"><span class="swatch" style="background:#A03B7A;"></span><span>Adam</span></span>
+    <span class="legend-item"><span class="swatch" style="background:#4A7A2A;"></span><span>AMSGrad</span></span>
+    <span class="legend-item"><span class="swatch" style="background:#888780;"></span><span>Optimum w* = (−1, −1)</span></span>
+  </div>
+
+  <div class="canvas-wrap">
+    <div class="chart-label">Trajectory in w-space  &nbsp;<span id="round-out" style="color: var(--color-text-secondary); text-transform: none; letter-spacing: 0; font-size: 11px;"></span></div>
+    <canvas id="trajectory"></canvas>
+  </div>
+
+  <div class="canvas-wrap">
+    <div class="chart-label">Cumulative regret  ∑<sub>t</sub> ⟨g<sub>t</sub>, w<sub>t</sub> − w*⟩</div>
+    <canvas id="regret"></canvas>
+  </div>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="controls">
+    <div class="ctrl">
+      <div class="ctrl-label"><span>C (spike magnitude)</span><span class="val" id="C-out">15</span></div>
+      <input type="range" id="C-input" min="5" max="100" step="1" value="15">
+    </div>
+    <div class="ctrl">
+      <div class="ctrl-label"><span>Drift d</span><span class="val" id="drift-out">0.50</span></div>
+      <input type="range" id="drift-input" min="0.1" max="1.0" step="0.05" value="0.5">
+    </div>
+    <div class="ctrl">
+      <div class="ctrl-label"><span>Rotations N<sub>rot</sub></span><span class="val" id="nrot-out">4</span></div>
+      <input type="range" id="nrot-input" min="1" max="6" step="1" value="4">
+    </div>
+    <div class="ctrl">
+      <div class="ctrl-label"><span>Adam η</span><span class="val" id="eta-out">0.0010</span></div>
+      <input type="range" id="eta-input" min="-5" max="-1" step="0.1" value="-3">
+    </div>
+  </div>
+  <div class="row" style="margin-top: 8px; gap: 16px;">
+    <div class="ctrl" style="flex: 1;">
+      <div class="ctrl-label"><span>Steps per second</span><span class="val" id="speed-out">200</span></div>
+      <input type="range" id="speed-input" min="20" max="500" step="10" value="200">
+    </div>
+    <div class="button-row">
+      <button id="step-btn">Step</button>
+      <button id="run-btn">Run</button>
+      <button id="pause-btn" style="display: none;">Pause</button>
+      <button id="reset-btn">Reset</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const dpr = window.devicePixelRatio || 1;
+  function setup(id, w, h) {
+    const c = document.getElementById(id);
+    c.width = w * dpr; c.height = h * dpr;
+    c.style.height = h + 'px';
+    const cx = c.getContext('2d');
+    cx.scale(dpr, dpr);
+    return cx;
+  }
+  const W = 720;
+  const H_TRAJ = 520, H_REG = 200;
+  const ctxT = setup('trajectory', W, H_TRAJ);
+  const ctxR = setup('regret', W, H_REG);
+
+  const isDark = matchMedia('(prefers-color-scheme: dark)').matches;
+  const palette = isDark ? {
+    axis: '#5F5E5A',
+    axisLabel: '#9C9A92',
+    grid: '#3d3d3a',
+    refLine: '#888780',
+    boxLine: '#5F5E5A',
+    optMarker: '#888780',
+    ogd:     '#5DCAA5',
+    adam:    '#ED93B1',
+    amsgrad: '#A8D483',
+    bg: '#2C2C2A',
+  } : {
+    axis: '#B4B2A9',
+    axisLabel: '#888780',
+    grid: '#E5E3D8',
+    refLine: '#888780',
+    boxLine: '#B4B2A9',
+    optMarker: '#888780',
+    ogd:     '#0F6E56',
+    adam:    '#A03B7A',
+    amsgrad: '#4A7A2A',
+    bg: '#F5F4EE',
+  };
+
+  const T_MAX = 2000;
+  const K_SPIKE = 50;       // spike every this many rounds
+  const beta1 = 0.9;
+  const beta2 = 0.999;
+  const eps = 1e-8;
+
+  // ============================================================
+  // Algorithm state (per-axis arrays since this is 2D)
+  // ============================================================
+  function newAlgoState() {
+    return {
+      w: [0.0, 0.0],
+      m: [0.0, 0.0],
+      v: [0.0, 0.0],
+      v_hat: [0.0, 0.0],
+      trajectory: [[0.0, 0.0]],
+      cumLoss: 0.0,
+      cumRegret: 0.0,
+      regretHistory: [0.0],
+    };
+  }
+
+  let state = null;
+  let C = 30;
+  let drift = 0.5;
+  let nRot = 4;
+  let etaAdam = 0.001;
+  let stepsPerSec = 200;
+  let runHandle = null;
+
+  // Gradient at round t (1-indexed). Returns [gx, gy].
+  function gradAt(t) {
+    if ((t % K_SPIKE) === 0) {
+      // Spike round. theta progresses linearly with t.
+      const theta = 2 * Math.PI * (t / T_MAX) * nRot;
+      return [drift + C * Math.cos(theta), drift + C * Math.sin(theta)];
+    }
+    return [drift, drift];
+  }
+
+  function reset() {
+    if (runHandle) { clearInterval(runHandle); runHandle = null; togglePause(false); }
+    state = {
+      t: 0,
+      ogd:     newAlgoState(),
+      adam:    newAlgoState(),
+      amsgrad: newAlgoState(),
+    };
+    drawAll();
+  }
+
+  function clamp(x) { return Math.max(-1, Math.min(1, x)); }
+
+  function step() {
+    if (state.t >= T_MAX) return false;
+    const t = state.t + 1;
+    const g = gradAt(t);
+
+    // Loss at the optimum w* = (-1, -1):  f_t(w*) = g · w*  =  -g[0] - g[1]
+    const lossAtOpt = -g[0] - g[1];
+    state.cumLossAtOpt = (state.cumLossAtOpt || 0) + lossAtOpt;
+
+    // OGD: auto-tuned eta. Diameter ~2√2, max gradient ~|drift|+C, so
+    // eta ≈ 2√2 / (C·√T) is a reasonable order of magnitude.
+    const ogdEta = 2 * Math.sqrt(2) / (C * Math.sqrt(T_MAX));
+
+    // Helper that runs an algorithm's bookkeeping + update for this round.
+    function updateAlgo(s, doUpdate) {
+      const lossT = g[0] * s.w[0] + g[1] * s.w[1];
+      s.cumLoss += lossT;
+      s.cumRegret = s.cumLoss - state.cumLossAtOpt;
+      s.regretHistory.push(s.cumRegret);
+      doUpdate();
+      s.trajectory.push([s.w[0], s.w[1]]);
+    }
+
+    // OGD
+    updateAlgo(state.ogd, () => {
+      for (let i = 0; i < 2; i++) state.ogd.w[i] = clamp(state.ogd.w[i] - ogdEta * g[i]);
+    });
+
+    // Adam
+    updateAlgo(state.adam, () => {
+      const s = state.adam;
+      for (let i = 0; i < 2; i++) {
+        s.m[i] = beta1 * s.m[i] + (1 - beta1) * g[i];
+        s.v[i] = beta2 * s.v[i] + (1 - beta2) * g[i] * g[i];
+        const mh = s.m[i] / (1 - Math.pow(beta1, t));
+        const vh = s.v[i] / (1 - Math.pow(beta2, t));
+        s.w[i] = clamp(s.w[i] - etaAdam * mh / (Math.sqrt(vh) + eps));
+      }
+    });
+
+    // AMSGrad
+    updateAlgo(state.amsgrad, () => {
+      const s = state.amsgrad;
+      for (let i = 0; i < 2; i++) {
+        s.m[i] = beta1 * s.m[i] + (1 - beta1) * g[i];
+        s.v[i] = beta2 * s.v[i] + (1 - beta2) * g[i] * g[i];
+        s.v_hat[i] = Math.max(s.v_hat[i], s.v[i]);
+        s.w[i] = clamp(s.w[i] - etaAdam * s.m[i] / (Math.sqrt(s.v_hat[i]) + eps));
+      }
+    });
+
+    state.t = t;
+    return true;
+  }
+
+  // ============================================================
+  // Drawing
+  // ============================================================
+  const TRAJ_PAD = { left: 50, right: 16, top: 12, bottom: 38 };
+
+  function drawTrajectory() {
+    ctxT.clearRect(0, 0, W, H_TRAJ);
+    // Square plot region centered on the canvas
+    const innerW = W - TRAJ_PAD.left - TRAJ_PAD.right;
+    const innerH = H_TRAJ - TRAJ_PAD.top - TRAJ_PAD.bottom;
+    const sz = Math.min(innerW, innerH);
+    const r = {
+      x: TRAJ_PAD.left + (innerW - sz) / 2,
+      y: TRAJ_PAD.top + (innerH - sz) / 2,
+      w: sz,
+      h: sz,
+    };
+    // Coordinate range: [-1.15, 1.15] in both axes
+    const xMin = -1.15, xMax = 1.15;
+    const yMin = -1.15, yMax = 1.15;
+    const xToPx = w => r.x + (w - xMin) / (xMax - xMin) * r.w;
+    const yToPx = w => r.y + r.h - (w - yMin) / (yMax - yMin) * r.h;
+
+    // Frame
+    ctxT.strokeStyle = palette.axis;
+    ctxT.lineWidth = 0.5;
+    ctxT.strokeRect(r.x, r.y, r.w, r.h);
+
+    // Gridlines + ticks at -1, -0.5, 0, 0.5, 1
+    ctxT.fillStyle = palette.axisLabel;
+    ctxT.font = '11px ' + getComputedStyle(document.body).fontFamily;
+    const ticks = [-1, -0.5, 0, 0.5, 1];
+    // Y-axis labels & gridlines
+    ctxT.textAlign = 'right';
+    ctxT.textBaseline = 'middle';
+    for (const v of ticks) {
+      const py = yToPx(v);
+      ctxT.fillText(v.toFixed(1), r.x - 6, py);
+      ctxT.strokeStyle = palette.grid;
+      ctxT.lineWidth = 0.5;
+      ctxT.setLineDash([2, 3]);
+      ctxT.beginPath();
+      ctxT.moveTo(r.x, py);
+      ctxT.lineTo(r.x + r.w, py);
+      ctxT.stroke();
+    }
+    // X-axis labels & gridlines
+    ctxT.textAlign = 'center';
+    ctxT.textBaseline = 'top';
+    for (const v of ticks) {
+      const px = xToPx(v);
+      ctxT.fillText(v.toFixed(1), px, r.y + r.h + 6);
+      ctxT.strokeStyle = palette.grid;
+      ctxT.lineWidth = 0.5;
+      ctxT.setLineDash([2, 3]);
+      ctxT.beginPath();
+      ctxT.moveTo(px, r.y);
+      ctxT.lineTo(px, r.y + r.h);
+      ctxT.stroke();
+    }
+    ctxT.setLineDash([]);
+
+    // Axis labels
+    ctxT.fillText('w₁', r.x + r.w / 2, r.y + r.h + 22);
+    ctxT.save();
+    ctxT.translate(r.x - 36, r.y + r.h / 2);
+    ctxT.rotate(-Math.PI / 2);
+    ctxT.textAlign = 'center';
+    ctxT.textBaseline = 'middle';
+    ctxT.fillText('w₂', 0, 0);
+    ctxT.restore();
+
+    // Box [-1, 1]² as a thicker outline
+    ctxT.strokeStyle = palette.boxLine;
+    ctxT.lineWidth = 1.0;
+    ctxT.setLineDash([5, 4]);
+    ctxT.strokeRect(xToPx(-1), yToPx(1), xToPx(1) - xToPx(-1), yToPx(-1) - yToPx(1));
+    ctxT.setLineDash([]);
+
+    // Optimum marker at (-1, -1): a small star/cross
+    {
+      const px = xToPx(-1), py = yToPx(-1);
+      ctxT.strokeStyle = palette.optMarker;
+      ctxT.lineWidth = 1.5;
+      ctxT.beginPath();
+      ctxT.moveTo(px - 6, py); ctxT.lineTo(px + 6, py);
+      ctxT.moveTo(px, py - 6); ctxT.lineTo(px, py + 6);
+      ctxT.stroke();
+      ctxT.fillStyle = palette.optMarker;
+      ctxT.font = '11px ' + getComputedStyle(document.body).fontFamily;
+      ctxT.textAlign = 'left';
+      ctxT.textBaseline = 'top';
+      ctxT.fillText('w*', px + 8, py + 8);
+    }
+
+    // Origin marker at (0, 0): subtle dot
+    {
+      const px = xToPx(0), py = yToPx(0);
+      ctxT.strokeStyle = palette.refLine;
+      ctxT.fillStyle = palette.bg;
+      ctxT.lineWidth = 1;
+      ctxT.beginPath();
+      ctxT.arc(px, py, 3, 0, 2 * Math.PI);
+      ctxT.fill();
+      ctxT.stroke();
+    }
+
+    // Trajectories: trail + endpoint dot
+    function drawTrail(traj, color, width, alpha) {
+      if (traj.length < 2) return;
+      ctxT.strokeStyle = color;
+      ctxT.lineWidth = width || 1.5;
+      ctxT.globalAlpha = alpha == null ? 0.85 : alpha;
+      ctxT.beginPath();
+      for (let i = 0; i < traj.length; i++) {
+        const px = xToPx(traj[i][0]), py = yToPx(traj[i][1]);
+        if (i === 0) ctxT.moveTo(px, py); else ctxT.lineTo(px, py);
+      }
+      ctxT.stroke();
+      ctxT.globalAlpha = 1;
+    }
+    // Order: AMSGrad first (under), then OGD, then Adam (top)
+    drawTrail(state.amsgrad.trajectory, palette.amsgrad, 1.4, 0.85);
+    drawTrail(state.ogd.trajectory,     palette.ogd,     1.4, 0.85);
+    drawTrail(state.adam.trajectory,    palette.adam,    1.6, 0.95);
+
+    // Waypoint markers along trajectories at 25%, 50%, 75% of completed time
+    function drawWaypoints(traj, color) {
+      if (traj.length < 8) return;
+      const fractions = [0.25, 0.5, 0.75];
+      for (const f of fractions) {
+        const i = Math.floor(traj.length * f);
+        if (i <= 0 || i >= traj.length) continue;
+        const px = xToPx(traj[i][0]), py = yToPx(traj[i][1]);
+        ctxT.fillStyle = color;
+        ctxT.strokeStyle = palette.bg;
+        ctxT.lineWidth = 1.2;
+        ctxT.globalAlpha = 0.9;
+        ctxT.beginPath();
+        ctxT.arc(px, py, 2.5, 0, 2*Math.PI);
+        ctxT.fill();
+        ctxT.stroke();
+        ctxT.globalAlpha = 1;
+      }
+    }
+    drawWaypoints(state.amsgrad.trajectory, palette.amsgrad);
+    drawWaypoints(state.ogd.trajectory,     palette.ogd);
+    drawWaypoints(state.adam.trajectory,    palette.adam);
+
+    // Endpoint dots (drawn on top of trails)
+    if (state.t > 0) {
+      for (const [s, color] of [[state.amsgrad, palette.amsgrad], [state.ogd, palette.ogd], [state.adam, palette.adam]]) {
+        const px = xToPx(s.w[0]), py = yToPx(s.w[1]);
+        ctxT.fillStyle = color;
+        ctxT.strokeStyle = palette.bg;
+        ctxT.lineWidth = 1.5;
+        ctxT.beginPath();
+        ctxT.arc(px, py, 5, 0, 2 * Math.PI);
+        ctxT.fill();
+        ctxT.stroke();
+      }
+    }
+
+    // "start" label near origin
+    {
+      const px = xToPx(0), py = yToPx(0);
+      ctxT.fillStyle = palette.axisLabel;
+      ctxT.font = '10px ' + getComputedStyle(document.body).fontFamily;
+      ctxT.textAlign = 'left';
+      ctxT.textBaseline = 'bottom';
+      ctxT.fillText('start', px + 5, py - 5);
+    }
+
+    // Round counter
+    document.getElementById('round-out').textContent = '· round ' + state.t + ' / ' + T_MAX;
+  }
+
+  const REG_PAD = { left: 50, right: 16, top: 12, bottom: 28 };
+
+  function regretRect() {
+    return { x: REG_PAD.left, y: REG_PAD.top,
+             w: W - REG_PAD.left - REG_PAD.right,
+             h: H_REG - REG_PAD.top - REG_PAD.bottom };
+  }
+
+  function formatNum(v) {
+    const a = Math.abs(v);
+    if (a >= 10000) return (v/1000).toFixed(0) + 'k';
+    if (a >= 1000) return (v/1000).toFixed(1) + 'k';
+    if (a < 0.01 && v !== 0) return v.toExponential(1);
+    if (a < 10) return v.toFixed(2);
+    return v.toFixed(0);
+  }
+
+  function drawRegret() {
+    ctxR.clearRect(0, 0, W, H_REG);
+    const r = regretRect();
+
+    // Y range
+    let yMax = 0, yMin = 0;
+    for (const algo of [state.ogd, state.adam, state.amsgrad]) {
+      for (const v of algo.regretHistory) {
+        if (v > yMax) yMax = v;
+        if (v < yMin) yMin = v;
+      }
+    }
+    if (yMax < 1) yMax = 1;
+    const padR = (yMax - yMin) * 0.05;
+    yMin -= padR; yMax += padR;
+
+    // Frame
+    ctxR.strokeStyle = palette.axis;
+    ctxR.lineWidth = 0.5;
+    ctxR.beginPath();
+    ctxR.moveTo(r.x, r.y);
+    ctxR.lineTo(r.x, r.y + r.h);
+    ctxR.lineTo(r.x + r.w, r.y + r.h);
+    ctxR.stroke();
+
+    // Y ticks
+    ctxR.fillStyle = palette.axisLabel;
+    ctxR.font = '11px ' + getComputedStyle(document.body).fontFamily;
+    ctxR.textAlign = 'right';
+    ctxR.textBaseline = 'middle';
+    const yTicks = 4;
+    for (let i = 0; i <= yTicks; i++) {
+      const v = yMin + (yMax - yMin) * (i / yTicks);
+      const py = r.y + r.h - (i / yTicks) * r.h;
+      ctxR.fillText(formatNum(v), r.x - 6, py);
+      ctxR.strokeStyle = palette.grid;
+      ctxR.lineWidth = 0.5;
+      ctxR.setLineDash([2, 3]);
+      ctxR.beginPath();
+      ctxR.moveTo(r.x, py);
+      ctxR.lineTo(r.x + r.w, py);
+      ctxR.stroke();
+      ctxR.setLineDash([]);
+    }
+    // X ticks
+    ctxR.textAlign = 'center';
+    ctxR.textBaseline = 'top';
+    const xTicks = 5;
+    for (let i = 0; i <= xTicks; i++) {
+      const v = T_MAX * i / xTicks;
+      const px = r.x + (i / xTicks) * r.w;
+      ctxR.fillText(Math.round(v).toString(), px, r.y + r.h + 6);
+    }
+    ctxR.fillText('round t', r.x + r.w / 2, r.y + r.h + 18);
+
+    const xToPx = t => r.x + (t / T_MAX) * r.w;
+    const yToPx = v => r.y + r.h - (v - yMin) / (yMax - yMin) * r.h;
+
+    function drawSeries(series, color, width) {
+      if (series.length < 2) return;
+      ctxR.strokeStyle = color;
+      ctxR.lineWidth = width || 1.6;
+      ctxR.beginPath();
+      for (let t = 0; t < series.length; t++) {
+        const px = xToPx(t), py = yToPx(series[t]);
+        if (t === 0) ctxR.moveTo(px, py); else ctxR.lineTo(px, py);
+      }
+      ctxR.stroke();
+    }
+
+    drawSeries(state.ogd.regretHistory,     palette.ogd,     1.6);
+    drawSeries(state.amsgrad.regretHistory, palette.amsgrad, 1.6);
+    drawSeries(state.adam.regretHistory,    palette.adam,    2.2);
+
+    // Endpoint dots
+    if (state.t > 0) {
+      for (const [s, color] of [[state.ogd, palette.ogd], [state.adam, palette.adam], [state.amsgrad, palette.amsgrad]]) {
+        ctxR.fillStyle = color;
+        ctxR.beginPath();
+        ctxR.arc(xToPx(state.t), yToPx(s.cumRegret), 4, 0, 2*Math.PI);
+        ctxR.fill();
+      }
+    }
+  }
+
+  function renderStats() {
+    const statsEl = document.getElementById('stats');
+    statsEl.innerHTML = '';
+    function fmt2(arr) { return '(' + arr[0].toFixed(2) + ', ' + arr[1].toFixed(2) + ')'; }
+    const items = [
+      ['round',       state.t + ' / ' + T_MAX,                     null],
+      ['OGD w',       fmt2(state.ogd.w),                           palette.ogd],
+      ['Adam w',      fmt2(state.adam.w),                          palette.adam],
+      ['AMSGrad w',   fmt2(state.amsgrad.w),                       palette.amsgrad],
+      ['OGD regret',     formatNum(state.ogd.cumRegret),           palette.ogd],
+      ['Adam regret',    formatNum(state.adam.cumRegret),          palette.adam],
+      ['AMSGrad regret', formatNum(state.amsgrad.cumRegret),       palette.amsgrad],
+    ];
+    for (const [name, val, color] of items) {
+      const el = document.createElement('span');
+      el.className = 'stat';
+      el.innerHTML = '<span class="name"' + (color ? ' style="color:' + color + ';"' : '') + '>' + name + '</span>' +
+        '<span class="val">' + val + '</span>';
+      statsEl.appendChild(el);
+    }
+  }
+
+  function drawAll() {
+    drawTrajectory();
+    drawRegret();
+    renderStats();
+  }
+
+  // ============================================================
+  // Animation
+  // ============================================================
+  function togglePause(running) {
+    document.getElementById('run-btn').style.display = running ? 'none' : '';
+    document.getElementById('pause-btn').style.display = running ? '' : 'none';
+  }
+  function stepLoop() {
+    let any = false;
+    const stepsPerFrame = Math.max(1, Math.floor(stepsPerSec / 30));
+    for (let i = 0; i < stepsPerFrame; i++) {
+      if (!step()) { break; }
+      any = true;
+    }
+    if (state.t >= T_MAX) {
+      clearInterval(runHandle);
+      runHandle = null;
+      togglePause(false);
+    }
+    drawAll();
+  }
+
+  // ============================================================
+  // Wire up controls
+  // ============================================================
+  document.getElementById('C-input').addEventListener('input', e => {
+    C = +e.target.value;
+    document.getElementById('C-out').textContent = C;
+    reset();
+  });
+  document.getElementById('drift-input').addEventListener('input', e => {
+    drift = parseFloat(e.target.value);
+    document.getElementById('drift-out').textContent = drift.toFixed(2);
+    reset();
+  });
+  document.getElementById('nrot-input').addEventListener('input', e => {
+    nRot = +e.target.value;
+    document.getElementById('nrot-out').textContent = nRot;
+    reset();
+  });
+  document.getElementById('eta-input').addEventListener('input', e => {
+    const log10eta = parseFloat(e.target.value);
+    etaAdam = Math.pow(10, log10eta);
+    document.getElementById('eta-out').textContent = etaAdam.toFixed(4);
+    reset();
+  });
+  document.getElementById('speed-input').addEventListener('input', e => {
+    stepsPerSec = parseFloat(e.target.value);
+    document.getElementById('speed-out').textContent = stepsPerSec.toFixed(0);
+    if (runHandle) {
+      clearInterval(runHandle);
+      const interval = stepsPerSec >= 30 ? Math.round(1000/30) : Math.round(1000/stepsPerSec);
+      runHandle = setInterval(stepLoop, interval);
+    }
+  });
+  document.getElementById('step-btn').addEventListener('click', () => { step(); drawAll(); });
+  document.getElementById('reset-btn').addEventListener('click', reset);
+  document.getElementById('run-btn').addEventListener('click', () => {
+    if (runHandle) return;
+    if (state.t >= T_MAX) reset();
+    togglePause(true);
+    const interval = stepsPerSec >= 30 ? Math.round(1000/30) : Math.round(1000/stepsPerSec);
+    runHandle = setInterval(stepLoop, interval);
+  });
+  document.getElementById('pause-btn').addEventListener('click', () => {
+    if (runHandle) { clearInterval(runHandle); runHandle = null; togglePause(false); }
+  });
+
+  reset();
+})();
+</script>
+</body>
+</html>

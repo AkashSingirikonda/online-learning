@@ -1,0 +1,1473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>From Exponential Weights to Coin Betting</title>
+<meta name="description" content="An eight-part essay on online learning, regret, and adaptive optimization — from exponential weights through AdaGrad, Adam, AMSGrad, and parameter-free coin betting.">
+
+<!-- Fonts: Fraunces (display) + Source Serif 4 (body) + JetBrains Mono (code) -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT@0,9..144,300..900,0..100;1,9..144,300..900,0..100&family=Source+Serif+4:ital,opsz,wght@0,8..60,200..900;1,8..60,200..900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+<!-- KaTeX -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+
+<!-- Marked for markdown -->
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+
+<style>
+:root {
+  /* Warm cream palette, matching the embedded visualizations */
+  --bg-page: #F0EEE6;
+  --bg-content: #F5F4EE;
+  --bg-card: #FFFFFF;
+  --bg-rule: rgba(0,0,0,0.08);
+  --bg-hover: rgba(0,0,0,0.04);
+
+  --text-primary: #2A2A28;
+  --text-secondary: #5F5E58;
+  --text-tertiary: #8A887F;
+  --text-accent: #B43A18;
+  --text-muted: #777670;
+
+  --link: #B43A18;
+  --link-hover: #8A2C12;
+
+  --shadow-card: 0 1px 2px rgba(40,30,20,0.04), 0 8px 24px rgba(40,30,20,0.05);
+
+  --content-max: 720px;
+  --gutter: 24px;
+
+  --font-display: 'Fraunces', 'Source Serif 4', Georgia, serif;
+  --font-body: 'Source Serif 4', Georgia, 'Times New Roman', serif;
+  --font-mono: 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg-page: #18181A;
+    --bg-content: #1E1E20;
+    --bg-card: #232325;
+    --bg-rule: rgba(255,255,255,0.10);
+    --bg-hover: rgba(255,255,255,0.05);
+
+    --text-primary: #E5E4DD;
+    --text-secondary: #A6A49B;
+    --text-tertiary: #74726B;
+    --text-accent: #E07050;
+    --text-muted: #8A887F;
+
+    --link: #E07050;
+    --link-hover: #FF8A66;
+
+    --shadow-card: 0 1px 2px rgba(0,0,0,0.3), 0 8px 24px rgba(0,0,0,0.25);
+  }
+}
+
+* { box-sizing: border-box; }
+
+html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+
+body {
+  margin: 0;
+  background: var(--bg-page);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-feature-settings: "kern" 1, "liga" 1, "calt" 1, "onum" 1;
+  font-variant-numeric: oldstyle-nums;
+  line-height: 1.65;
+  font-size: 18px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+::selection { background: rgba(180, 58, 24, 0.18); }
+
+/* ============== HEADER / HERO ============== */
+.hero {
+  padding: 88px 24px 56px;
+  border-bottom: 0.5px solid var(--bg-rule);
+  position: relative;
+  overflow: hidden;
+}
+
+.hero-inner {
+  max-width: 1080px;
+  margin: 0 auto;
+  position: relative;
+  z-index: 1;
+}
+
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  margin-bottom: 28px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.eyebrow::after {
+  content: '';
+  flex: 1;
+  height: 0.5px;
+  background: var(--bg-rule);
+  max-width: 200px;
+}
+
+h1.title {
+  font-family: var(--font-display);
+  font-weight: 380;
+  font-size: clamp(40px, 6.5vw, 76px);
+  line-height: 1.02;
+  letter-spacing: -0.02em;
+  margin: 0 0 24px;
+  color: var(--text-primary);
+  font-variation-settings: "opsz" 144, "SOFT" 30;
+}
+
+h1.title em {
+  font-style: italic;
+  font-variation-settings: "opsz" 144, "SOFT" 80;
+  color: var(--text-accent);
+}
+
+.subtitle {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: clamp(18px, 2vw, 22px);
+  line-height: 1.45;
+  color: var(--text-secondary);
+  max-width: 640px;
+  margin: 0 0 36px;
+  font-weight: 380;
+  font-variation-settings: "opsz" 36, "SOFT" 60;
+}
+
+.meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 28px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-tertiary);
+  letter-spacing: 0.04em;
+}
+
+.meta-row .label {
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-right: 8px;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+}
+
+/* Decorative spiral in hero corner */
+.hero-decoration {
+  position: absolute;
+  right: -40px;
+  top: 40px;
+  width: 280px;
+  height: 280px;
+  opacity: 0.18;
+  pointer-events: none;
+}
+@media (prefers-color-scheme: dark) {
+  .hero-decoration { opacity: 0.25; }
+}
+@media (max-width: 900px) {
+  .hero-decoration { display: none; }
+}
+
+/* ============== LAYOUT ============== */
+.layout {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr) 240px;
+  gap: 48px;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 56px 32px 120px;
+  align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .layout { grid-template-columns: 220px minmax(0, 1fr); gap: 40px; }
+  .layout > .right-rail { display: none; }
+}
+@media (max-width: 820px) {
+  .layout { grid-template-columns: 1fr; padding: 32px 20px 80px; gap: 24px; }
+  .toc-wrap { position: static; max-height: none; }
+}
+
+/* ============== TOC ============== */
+.toc-wrap {
+  position: sticky;
+  top: 32px;
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
+  padding-right: 8px;
+}
+
+.toc-wrap::-webkit-scrollbar { width: 4px; }
+.toc-wrap::-webkit-scrollbar-thumb { background: var(--bg-rule); border-radius: 2px; }
+
+.toc-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 0.5px solid var(--bg-rule);
+}
+
+.toc-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.toc-list li {
+  margin-bottom: 14px;
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  cursor: pointer;
+}
+
+.toc-num {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  padding-top: 2px;
+  letter-spacing: 0.04em;
+}
+
+.toc-list a {
+  color: var(--text-secondary);
+  text-decoration: none;
+  transition: color 0.15s;
+  flex: 1;
+}
+
+.toc-list a:hover { color: var(--text-primary); }
+
+.toc-list li.active a {
+  color: var(--text-accent);
+  font-weight: 500;
+}
+.toc-list li.active .toc-num { color: var(--text-accent); }
+
+@media (max-width: 820px) {
+  .toc-wrap {
+    position: static;
+    top: auto;
+    max-height: none;
+    overflow: visible;
+    background: var(--bg-content);
+    padding: 16px 18px;
+    border-radius: 8px;
+    border: 0.5px solid var(--bg-rule);
+    margin-bottom: 8px;
+  }
+  .toc-list { font-size: 13.5px; }
+  .toc-list li { margin-bottom: 9px; }
+  .layout { padding: 24px 16px 64px; }
+}
+
+/* ============== ARTICLE ============== */
+article {
+  max-width: var(--content-max);
+  font-size: 18px;
+}
+
+article h2 {
+  font-family: var(--font-display);
+  font-weight: 420;
+  font-size: clamp(30px, 3.5vw, 40px);
+  line-height: 1.15;
+  letter-spacing: -0.012em;
+  margin: 96px 0 28px;
+  color: var(--text-primary);
+  font-variation-settings: "opsz" 60, "SOFT" 30;
+  position: relative;
+}
+
+article > h2:first-of-type { margin-top: 0; }
+
+article h2 .part-marker {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--text-accent);
+  margin-bottom: 14px;
+  font-weight: 500;
+  font-variation-settings: normal;
+}
+
+article h3 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 22px;
+  line-height: 1.25;
+  letter-spacing: -0.005em;
+  margin: 56px 0 16px;
+  color: var(--text-primary);
+  font-variation-settings: "opsz" 30, "SOFT" 20;
+}
+
+article h4 {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 500;
+  font-size: 18px;
+  margin: 32px 0 12px;
+  color: var(--text-primary);
+  font-variation-settings: "opsz" 30, "SOFT" 60;
+}
+
+article p {
+  margin: 0 0 22px;
+  hyphens: auto;
+  -webkit-hyphens: auto;
+}
+
+article a {
+  color: var(--link);
+  text-decoration: none;
+  border-bottom: 1px solid rgba(180, 58, 24, 0.3);
+  transition: color 0.15s, border-color 0.15s;
+}
+article a:hover {
+  color: var(--link-hover);
+  border-bottom-color: currentColor;
+}
+
+article strong {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+article em { font-style: italic; }
+
+article hr {
+  border: 0;
+  height: 0.5px;
+  background: var(--bg-rule);
+  margin: 56px auto;
+  max-width: 60%;
+  position: relative;
+}
+
+article hr::after {
+  content: '✦';
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--bg-page);
+  padding: 0 12px;
+  color: var(--text-tertiary);
+  font-size: 14px;
+}
+
+article ul, article ol {
+  padding-left: 28px;
+  margin: 0 0 22px;
+}
+
+article li {
+  margin-bottom: 8px;
+}
+
+article ol { padding-left: 24px; }
+article ol li::marker { font-family: var(--font-mono); font-size: 0.85em; color: var(--text-tertiary); }
+
+article code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  background: var(--bg-content);
+  padding: 1px 6px;
+  border-radius: 3px;
+  color: var(--text-accent);
+  border: 0.5px solid var(--bg-rule);
+}
+
+/* Math */
+.katex-display {
+  margin: 28px 0 !important;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 4px 2px;
+}
+.katex { font-size: 1.04em !important; }
+.katex-display > .katex { font-size: 1.08em !important; }
+
+/* Drop cap on first paragraph of part 1 */
+article > p.lead::first-letter {
+  font-family: var(--font-display);
+  font-size: 4.6em;
+  font-weight: 420;
+  line-height: 0.92;
+  float: left;
+  margin: 0.06em 0.08em 0 0;
+  color: var(--text-accent);
+  font-variation-settings: "opsz" 144, "SOFT" 40;
+}
+
+/* Pull quote / blockquote */
+article blockquote {
+  margin: 32px 0;
+  padding: 4px 0 4px 24px;
+  border-left: 2px solid var(--text-accent);
+  font-style: italic;
+  color: var(--text-secondary);
+  font-family: var(--font-display);
+  font-variation-settings: "opsz" 24, "SOFT" 50;
+}
+
+/* ============== FIGURE / VIZ ============== */
+.figure {
+  margin: 40px -40px;
+  background: var(--bg-card);
+  border-radius: 10px;
+  border: 0.5px solid var(--bg-rule);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+.figure-header {
+  padding: 14px 20px 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  flex-wrap: wrap;
+  border-bottom: 0.5px solid var(--bg-rule);
+}
+
+.figure-label-row {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.figure-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text-accent);
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
+.figure-name {
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+  font-variation-settings: "opsz" 24, "SOFT" 30;
+  font-style: italic;
+}
+
+.figure-actions a {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-tertiary);
+  text-decoration: none;
+  border-bottom: 0.5px dotted var(--text-tertiary);
+}
+.figure-actions a:hover { color: var(--text-primary); border-bottom-color: var(--text-primary); }
+
+.figure iframe {
+  width: 100%;
+  border: 0;
+  display: block;
+  background: var(--bg-card);
+}
+
+.figure-caption {
+  padding: 14px 20px 18px;
+  font-size: 14px;
+  color: var(--text-secondary);
+  font-style: italic;
+  font-family: var(--font-display);
+  font-variation-settings: "opsz" 18, "SOFT" 40;
+  border-top: 0.5px solid var(--bg-rule);
+  line-height: 1.45;
+}
+
+@media (max-width: 1100px) {
+  .figure { margin: 36px 0; }
+}
+
+/* ============== RIGHT RAIL ============== */
+.right-rail {
+  position: sticky;
+  top: 32px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-tertiary);
+  letter-spacing: 0.04em;
+  line-height: 1.6;
+}
+
+.right-rail .marker {
+  margin-bottom: 24px;
+  padding-bottom: 14px;
+  border-bottom: 0.5px solid var(--bg-rule);
+}
+
+.right-rail .marker-label {
+  text-transform: uppercase;
+  font-size: 9px;
+  letter-spacing: 0.2em;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+/* ============== FOOTER ============== */
+footer {
+  border-top: 0.5px solid var(--bg-rule);
+  padding: 48px 24px 64px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-tertiary);
+  letter-spacing: 0.06em;
+}
+
+footer .footer-mark {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 28px;
+  color: var(--text-accent);
+  margin-bottom: 12px;
+  font-variation-settings: "opsz" 24, "SOFT" 80;
+}
+
+/* ============== UTILITIES ============== */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Loading state */
+#article-content.loading {
+  min-height: 50vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  letter-spacing: 0.05em;
+}
+
+/* Smooth fade-in */
+@keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+#article-content.loaded { animation: fadeIn 0.45s ease-out; }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <svg class="hero-decoration" viewBox="0 0 280 280" aria-hidden="true">
+    <g fill="none" stroke="currentColor" stroke-width="1" opacity="0.4">
+      <!-- Spiral evoking the Adam-spiral viz -->
+      <path d="M 140 140 m 0,-100
+               a 100,100 0 1,1 -0.1,0
+               M 140 140 m 0,-80
+               a 80,80 0 1,0 0.1,0
+               M 140 140 m 0,-60
+               a 60,60 0 1,1 -0.1,0
+               M 140 140 m 0,-40
+               a 40,40 0 1,0 0.1,0
+               M 140 140 m 0,-20
+               a 20,20 0 1,1 -0.1,0"
+            stroke="var(--text-accent)" />
+    </g>
+    <circle cx="140" cy="140" r="3" fill="var(--text-accent)"/>
+  </svg>
+
+  <div class="hero-inner">
+    <div class="eyebrow">An Essay on Online Learning</div>
+    <h1 class="title">From Exponential&nbsp;Weights<br>to <em>Coin&nbsp;Betting</em></h1>
+    <p class="subtitle">Eight chapters tracing how a single idea — multiplicative reweighting under regret — gives rise to gradient&nbsp;descent, AdaGrad, Adam, and the parameter-free optimizers that don't need a learning rate at all.</p>
+    <div class="meta-row">
+      <div><span class="label">Reading time</span> ~35 min</div>
+      <div><span class="label">Math</span> KaTeX</div>
+      <div><span class="label">Visualizations</span> 5 interactive figures</div>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="toc-wrap">
+    <nav aria-label="Table of contents">
+      <div class="toc-label">Contents</div>
+      <ol class="toc-list" id="toc">
+        <li><span class="toc-num">01</span><a href="#part-1">Betting on Tomorrow's Weather</a></li>
+        <li><span class="toc-num">02</span><a href="#part-2">Picking Experts to Picking a Portfolio</a></li>
+        <li><span class="toc-num">03</span><a href="#part-3">Follow the Regularized Leader</a></li>
+        <li><span class="toc-num">04</span><a href="#part-4">AdaGrad</a></li>
+        <li><span class="toc-num">05</span><a href="#part-5">RMSProp and Adam</a></li>
+        <li><span class="toc-num">06</span><a href="#part-6">AMSGrad</a></li>
+        <li><span class="toc-num">07</span><a href="#part-7">The Learning Rate We Don't Have</a></li>
+        <li><span class="toc-num">08</span><a href="#part-8">Coin Betting &amp; Parameter-Free OCO</a></li>
+      </ol>
+    </nav>
+  </aside>
+
+  <article id="article-content" class="loading">Rendering…</article>
+
+  <aside class="right-rail" id="right-rail">
+    <div class="marker">
+      <div class="marker-label">Currently</div>
+      <div id="current-section">—</div>
+    </div>
+    <div class="marker">
+      <div class="marker-label">Source</div>
+      <div>Markdown · KaTeX</div>
+    </div>
+    <div class="marker">
+      <div class="marker-label">Theme</div>
+      <div id="theme-mode">auto</div>
+    </div>
+  </aside>
+</div>
+
+<footer>
+  <div class="footer-mark">✦</div>
+  <div>An ODMML final project · Rendered in browser from Markdown</div>
+</footer>
+
+<!-- Markdown source, embedded as a script template so it can't be parsed as HTML -->
+<script id="markdown-source" type="text/markdown">
+# From Exponential Weights to Coin Betting
+
+## Part 1: Betting on Tomorrow's Weather
+
+The classic online learning scenario considers a setup where at every time step you take an action. Each action gives a reward each time, but the loss function stays the same. Consider that you're betting on whether it will rain or not (say you want to know which day to do laundry) and you have multiple different forecasters.
+
+Each day:
+
+1. Every expert posts a prediction whether it will rain or not.
+2. You commit to a probability distribution \[p_t \in \Delta_n\] over the experts.
+3. The weather happens and it rains or not.
+4. Each expert who was wrong takes a loss of 1 (you ideally want to be less confident in this expert); each one who was right takes 0. Call this loss vector \[\ell_t \in {0,1}^n\].
+5. Your loss for the day is the weighted average \[\langle p_t, \ell_t \rangle\].
+
+After \[T\] days your cumulative loss is \[\sum_t \langle p_t, \ell_t \rangle\], and you'd like it to be as small as possible. One interpretation of this is the expected number of times that you'll be wrong about the weather during this process. If the weather came from some fixed distribution every time, you can define a stochastic adaptive strategy that minimizes the loss, but If you have no idea about the distribution (i.e. someone could be in control of the weather using a weather machine or a [exploiting a faulty sensor for prediction markets)](https://finance.yahoo.com/markets/crypto/articles/polymarket-cheating-alleged-tampered-weather-080201282.html), the concept of loss doesn't work so well.
+
+### The great weather machine
+
+Suppose someone has built a [Great](https://mysteriousbenedictsociety.fandom.com/wiki/Kate_Wetherall) [Weather](https://en.wikipedia.org/wiki/Cloudy_with_a_Chance_of_Meatballs_(film)) [Machine](https://en.wikipedia.org/wiki/Cloud_seeding) that can nudge tomorrow's weather one way or the other. It's run by an adversary who has read every expert's algorithm and your aggregation rule. Each morning, after seeing the predictions and your weights, the adversary chooses the weather to maximize your loss.
+
+This breaks the assumption that the weather must come from a fixed distribution. In this scenario it doesn't make sense to think about our performance in terms of an absolute loss. The adversary can make every expert wrong on every round, and your loss could be \[T\] no matter what you do. 
+
+### Regret
+
+A solution is to compare yourself against the best fixed expert in hindsight:
+
+\[ \text{Regret} =\sum_{t=1}^T \langle p_t, \ell_t \rangle - \min_{i \in [n]} \sum_{t=1}^T \ell_{t,i}. \]
+
+Here, we fix a baseline which seems reasonable to compare to like the best expert in retrospect and compare the difference of our strategy to that.
+
+The goal is to make regret grow sublinearly in \[T\]. If \[\text{Regret}_T \leq o(T)\], then average regret per round goes to zero, meaning that as \[T \to \infty\], your average loss matches the average loss of the best expert, even though you never knew who that was in advance. The adversary can do whatever it wants (like flip favorites round to round) and you'll still track whichever expert ends up being best. In this scenario, one might think to weight each of the experts according to how well they've done in the past. The first choice may be to do this additively.
+
+**Attempt 1: additive weights**
+
+The most natural idea is to weight each expert by how often they've been correct. Keep a running tally \[w_{t,i}\] that grows by \[\eta\] on every correct prediction:
+
+\[ (t + 1) w_{t+1, i} = t w_{t, i} + \eta\,(1 - \ell_{t, i}), \qquad p_t \propto w_t. \]
+
+The weights on the experts are just the average number of times that they got the predictions correct. Good experts gradually accumulate more weight than bad ones, and asymptotically \[p_{t,i}\] tracks expert \[i\]'s empirical accuracy. This sounds fine, however doesn't really perform well in practice.
+
+### Attempt 2: multiplicative, that is, exponential, weights
+
+One small change. Instead of subtracting, multiply:
+
+\[ w_{t+1, i} = w_{t, i} \cdot \exp(-\eta , \ell_{t, i}), \qquad p_t \propto w_t. \]
+
+Unrolling:
+
+\[ p_{t, i} \propto \exp\Big(-\eta \sum_{s < t} \ell_{s, i}\Big). \]
+
+This is the Exponential Weights algorithm (or Hedge, or Multiplicative Weights). It performs relatively well in practice, and is a special case of an algorithm that we will later see. It's important to note that it has a knob: the learning rate \[\eta > 0\]. We'll prove the regret bound later, but the important part is that it grows like \[\sqrt{T \log n}\], which is sublinear in \[T\] and only logarithmic in \[n\]. You can carry a million experts and pay roughly a \[\sqrt{\log 10^6} \approx 3.7\] factor over a single one.
+
+
+
+Play around with the different visualizations in additive_exponential.html, you'll see that additive weights mainly fail because they don't adapt fast enough. An expert that was good early on is almost never forgotten, and too much probability is given to it. Multiplicative weights adapt quickly. This concept of forgetting is something that shows up later with optimizers like AdaGrad.
+
+------
+
+## Part 2. From Picking Experts to Picking a Portfolio
+
+The expert setup is limited in a couple of ways. Each round you pick one of \[n\] discrete options, and the loss is binary, right or wrong. Let's try to abstract this setup. In addition to these discrete options, we can modify our loss function to be more general.
+
+Suppose instead of forecasters you have \[n\] stocks, and each day you decide how to split your money among them. Your decision is now a vector \[w_t \in \Delta_n\] where \[w_{t,i}\] is the fraction of your portfolio in stock \[i\]. At the end of the day each stock returns some value (positive or negative). Stack those into a vector \[r_t\]. Your gain for the day is \[\langle w_t, r_t \rangle\], and to keep the loss-minimization framing, define \[\ell_t = -r_t\] so loss is just \[\langle w_t, \ell_t \rangle\] as before.
+
+We've changed two things.
+
+1. The losses \[\ell_t\] are no longer in \[{0,1}\], they're real numbers (returns can be anything). 
+2. And you're no longer comparing to the single best expert, but to the best fixed portfolio \[w^* \in \Delta_n\] in hindsight, and likewise you're considering a mixture of stocks towards your portfolio.
+
+Regret generalizes the same way:
+
+\[ \text{Regret}_T = \sum_t \langle w_t, \ell_t \rangle - \min_{w \in \Delta_n} \sum_t \langle w, \ell_t \rangle. \]
+
+Exponential weights can still work, but losses are now real-valued instead of binary, and the update is the same \[w_{t+1, i} \propto w_{t,i} \exp(-\eta \ell_{t,i})\]. We can refer to the visualization below to see how different portfolios perform. The best portfolio in hindsight is a lot better than just choosing one stock. We can also implement exponential weights over all portfolios instead of just the experts, and that would give us Cover's universal portfolio.
+
+### Convex Optimization
+
+In many iterative algorithms in optimization, we can think of each step as choosing a point and the value of the function \[f(x)\] we're trying to optimize at that function as a loss. This makes the difference between the value of the point we choose and the optimum value over time the regret, which gives us nice results relating to convergence.
+
+This is online convex optimization (OCO). Each round:
+
+1. You pick \[w_t\] from some convex set \[\mathcal{X}\].
+2. You see a convex loss function \[f_t : \mathcal{X} \to \mathbb{R}\] (it can change every round, can be picked adversarially, whatever).
+3. You incur \[f_t(w_t)\].
+4. Regret is \[\sum_t f_t(w_t) - \min_{w \in \mathcal{X}} \sum_t f_t(w)\].
+
+Experts is the special case where \[\mathcal{X} = \Delta_n\] and \[f_t\] is linear. Portfolio is the special case where \[\mathcal{X}\] is a simplex (or a budget ball if you allow shorting) and \[f_t\] is linear. Training a neural net is the case where \[\mathcal{X} = \mathbb{R}^d\] and \[f_t\] is your mini-batch loss. Our framework can adapt to many problems.
+
+### The linearization trick
+
+OCO looks scarier than the expert problem because \[f_t\] can be any convex function. However, there's a trick that we can use to make our lives much easier.
+
+Every convex \[f_t\] sits above its tangent at \[w_t\]:
+
+\[ f_t(w) \ge f_t(w_t) + \langle \nabla f_t(w_t), w - w_t \rangle. \]
+
+Rearranging, \[f_t(w_t) - f_t(w) \le \langle g_t, w_t - w \rangle\] where \[g_t = \nabla f_t(w_t)\]. Sum over \[t\]:
+
+\[ \text{Regret}_T \le \sum_t \langle g_t, w_t - w^* \rangle. \]
+
+The right-hand side is regret on a linear problem with loss \[\langle g_t, \cdot \rangle\]. So if you can minimize regret on linear losses, you've automatically minimized regret on the original convex losses, you just have to do it on the gradient sequence instead of on the \[f_t\]'s.
+
+This is why every algorithm we'll discuss after this point (gradient descent, AdaGrad, Adam, all of them) only ever looks at gradients. 
+
+### Relation to Convergence
+
+If we divide by \[T\]:
+
+\[ \frac{1}{T}\sum_t f_t(w_t) - \frac{1}{T}\sum_t f_t(w^*) \to 0. \]
+
+If all the \[f_t\]'s happen to be the same function \[f\] (the static-optimization case, where you're not in an adversarial setting at all), this becomes \[f(\bar w_T) - f(w^*) \to 0\] where \[\bar w_T = \frac{1}{T}\sum_t w_t\] is the average iterate (Jensen's inequality). So a sublinear-regret OCO algorithm is a convergent optimizer for static convex problems. 
+
+We have a framework (OCO), a reduction (linearize), and one algorithm that solves a special case of it (exponential weights, when \[\mathcal{X}\] is the simplex and losses are linear). But how can we abstract out exponential weights even more for more complex geometries on the weights? A further abstraction of this method is follow the regularized leader.
+
+Take a look at portfolio.html for a visualization of the exponential weights strategy on over the portfolios in different cases.
+
+------
+
+## Part 3. Follow the Regularized Leader
+
+### The natural starting point: Follow the Leader
+
+If you've seen the gradients \[g_1, \ldots, g_{t-1}\] so far, the most obvious thing to do on round \[t\] is pick whichever \[w\] would have been best in retrospect:
+
+\[ w_t = \arg\min_{w \in \mathcal{X}} \sum_{s < t} \langle g_s, w \rangle. \]
+
+This is Follow the Leader (FTL). It's natural and it's wrong. Consider a 1D case where \[\mathcal{X} = [-1, 1]\] and the gradients alternate \[+1, -1, +1, -1, \ldots\]. After \[g_1 = +1\], the cumulative gradient is positive, so FTL picks \[w_2 = -1\]. Then \[g_2 = -1\] arrives, the cumulative gradient is now zero, FTL is indifferent, say it stays at \[-1\]. Then \[g_3 = +1\] flips things back. The iterate keeps swinging to the wrong side because a single round can flip the sign of the cumulative sum, and FTL responds by jumping all the way to the boundary.
+
+FTL has no inertia, so an adversary who can nudge the cumulative gradient back and forth across zero makes FTL chase its tail. Regret ends up linear in \[T\].
+
+### Adding a regularizer
+
+The fix is to add a stabilizing term that prevents the iterate from moving too aggressively in response to small changes in the cumulative gradient:
+
+\[ w_t = \arg\min_{w \in \mathcal{X}} \left\{ \sum_{s < t} \langle g_s, w \rangle + \frac{1}{\eta} R(w) \right\}. \]
+
+This is Follow the Regularized Leader (FTRL). \[R\] is some strongly convex function (the regularizer), and \[\eta > 0\] controls how much weight you put on it. Two limits to keep in mind. As \[\eta \to \infty\], the regularizer vanishes and you recover FTL. As \[\eta \to 0\], the regularizer dominates and you ignore the data, sitting at \[\arg\min R\] forever. The interesting regime is in between, and the right \[\eta\] depends on \[T\], on bounds on the gradient, and on the geometry of \[\mathcal{X}\].
+
+The thing to notice about this update is that it has a clean closed form via convex duality. If you let \[G_{t-1} = \sum_{s < t} g_s\] be the cumulative gradient, then
+
+\[ w_t = \nabla R^*(-\eta G_{t-1}), \]
+
+where \[R^*\] is the Fenchel conjugate of \[R\]. So FTRL keeps a running sum of gradients, applies a fixed map \[\nabla R^*\] to it, and outputs the result. Different choices of \[R\] give different maps, and that's where the different, well known algorithms come into being
+
+### Three regularizers, three algorithms
+
+**Squared norm: gradient descent.** Take \[R(w) = \frac{1}{2} \|w\|_2^2\] on \[\mathcal{X} = \mathbb{R}^d\]. Then \[R^* = R\] and \[\nabla R^*(\theta) = \theta\], so
+
+\[ w_t = -\eta \sum_{s < t} g_s. \]
+
+By induction this is \[w_{t+1} = w_t - \eta g_t\], which is gradient descent. So online gradient descent is FTRL with a quadratic regularizer.
+
+**Negative entropy: exponential weights.** Take \[R(p) = \sum_i p_i \log p_i\] on \[\mathcal{X} = \Delta_n\]. Setting up the Lagrangian for the simplex constraint and solving gives
+
+\[ p_{t,i} \propto \exp\!\left(-\eta \sum_{s < t} g_{s,i}\right), \]
+
+which is exactly EW. Exponential weights is FTRL with a negative-entropy regularizer.
+
+**Generic strongly-convex \[R\]: mirror descent.** For a general \[R\], the conjugate map \[\nabla R^*\] doesn't have a clean closed form, but there's an equivalent way to write the FTRL update that makes the geometry clearer. Define the Bregman divergence
+
+\[ D_R(w, w') = R(w) - R(w') - \langle \nabla R(w'), w - w' \rangle, \]
+
+which is the gap between \[R(w)\] and its linear approximation at \[w'\]. The FTRL update is equivalent to
+
+\[ w_{t+1} = \arg\min_{w \in \mathcal{X}} \left\{ \eta \langle g_t, w \rangle + D_R(w, w_t) \right\}. \]
+
+This is mirror descent. The Bregman divergence acts like a trust region, telling you "how far" \[w\] is from \[w_t\] for the purposes of regularization. With \[R = \frac{1}{2}\|w\|^2\], \[D_R\] is just squared Euclidean distance and you get gradient descent. With \[R\] negative entropy, \[D_R\] is KL divergence and you get exponential weights, fitting since exponential weights was like a probability distribution.
+
+### Why the regret bound has the form it does
+
+For any choice of strongly-convex \[R\], the FTRL regret bound has the form
+
+\[ \text{Regret}_T \le \frac{R(w^*) - \min R}{\eta} + \frac{\eta}{2 \alpha} \sum_t \|g_t\|_*^2, \]
+
+where \[\alpha\] is the strong-convexity constant of \[R\] and \[\|\cdot\|_*\] is the dual norm. Two terms. The first measures how far the comparator \[w^*\] is from the regularizer's minimum, scaled by \[1/\eta\]. The second measures how aggressive the gradients have been, scaled by \[\eta\]. Optimizing \[\eta\] balances them and gives a \[\sqrt{T}\] bound when gradients are bounded.
+
+For EW, \[R\] is negative entropy on the simplex, \[w^*\] is some probability distribution, and \[R(w^*) - \min R \le \log n\] (the maximum value of negative entropy on the simplex). Plug in, optimize \[\eta\], and you get \[\sqrt{(T \log n)/2}\]. The \[\log n\] in the EW bound is the diameter of the simplex under negative entropy.
+
+The regret bound's shape comes from two places: 
+
+1. How big \[R\] can get on \[\mathcal{X}\] (a property of the geometry you chose)
+2. How big the gradients are (a property of the problem). Algorithm design from this point forward is mostly about picking \[R\] to make the first term small without paying too much in the second. AdaGrad will be the first algorithm that lets \[R\] depend on the data itself.
+
+Take a look at ftrl_vs_ftl_iterate_trajectory to see how ftrl swings much less than ftl and makes it less susceptible to an adversary.
+
+------
+
+## Part 4. AdaGrad
+
+FTRL with a fixed regularizer treats every coordinate the same. But if we have a poorly conditioned setting where some directions in \[\mathbb{R}^d\] see frequent, large gradients and others see rare, small ones, we're losing out on a lot. An example is a sparse classification problem where most features are zero on most examples, so the gradient with respect to those features is zero almost always, but occasionally non-zero when a relevant example shows up. A fixed step size has to compromise. Set \[\eta\] small enough to keep the frequent-gradient coordinates stable and the rare ones never move. Set \[\eta\] large enough for the rare ones and the frequent ones blow up.
+
+The fix is to give each coordinate its own step size, scaled by how much that coordinate has been affected by the gradient in the past.
+
+### The update
+
+AdaGrad (Duchi, Hazan, Singer, 2011) keeps a running sum of squared gradients, per coordinate:
+
+\[ G_{t,i} = \sum_{s \le t} g_{s,i}^2, \]
+
+and uses \[\sqrt{G_{t,i}}\] to scale the step on coordinate \[i\]:
+
+\[ w_{t+1, i} = w_{t,i} - \frac{\eta}{\sqrt{G_{t,i} + \varepsilon}} g_{t,i}. \]
+
+Coordinates that have seen large gradients accumulate large \[G_{t,i}\] and get small effective step sizes. Coordinates that have been quiet have small \[G_{t,i}\] and keep larger steps. \[\varepsilon\] just helps to prevent dividing by zero and isn't really relevant to our analysis. 
+
+AdaGrad is kind of like FTRL with a time-varying regularizer
+
+\[ R_t(w) = \frac{1}{2} \sum_i \sqrt{G_{t,i}} \cdot w_i^2, \]
+
+which is a quadratic, but the per-coordinate weight grows as that coordinate's gradients accumulate. The algorithm adapts to the geometry that it has seen before.
+
+### The regret bound
+
+Plugging \[R_t\] into the FTRL analysis (with the standard adjustments for time-varying regularizers) gives
+
+\[ \text{Regret}_T \le D_\infty \sum_{i=1}^d \sqrt{\sum_{t=1}^T g_{t,i}^2}, \]
+
+where \[D_\infty = \max_{t} |w_t - w^*|*\infty\] is the diameter of \[\mathcal{X}\] in the \[\ell*\infty\] norm. The quantity \[\sqrt{\sum_t g_{t,i}^2}\] is the \[\ell_2\] norm of the gradient sequence on coordinate \[i\]. The bound is a sum of those norms, weighted equally across coordinates.
+
+Compare this to plain online gradient descent, which has regret \[O(D_2 \sqrt{T G_\infty^2})\] where \[G_\infty\] bounds the worst gradient norm. The two bounds are non-comparable in general, but in the sparse setting AdaGrad wins by a lot. If a coordinate has only \[k\] non-zero gradients of size around 1 across \[T\] rounds, that coordinate contributes \[\sqrt{k}\] to the AdaGrad bound and \[\sqrt{T}\] to the GD bound. Sum across coordinates and AdaGrad's bound scales with the actual gradient activity, while GD's bound assumes worst-case gradients in every direction at every step.
+
+The bound also decomposes across coordinates. The total regret is a sum of per-coordinate quantities, each of which depends only on the gradients in that coordinate. One awesome thing about this is that you can analyze and tune it one coordinate at a time, and the diagonal preconditioner \[\sqrt{G_t}\] is cheap enough to compute even on very high-dimensional problems where a full matrix preconditioner would be hopeless.
+
+### Why this works (the regret-bound view)
+
+The reason the analysis works is that \[G_t\] is monotone non-decreasing. Each coordinate's accumulator only grows. This means the effective step size \[\eta / \sqrt{G_{t,i}}\] only shrinks. In the FTRL regret decomposition, the "stability" term (how much your iterate moves between rounds) telescopes nicely when steps are monotonically shrinking, and the "regularization cost" term ends up bounded by the final \[\sqrt{G_T}\]  accumulated. 
+
+Whereas this monotonicity is great for analysis, it's not the best in practice, especially in non-stationary settings. To really understand this, play around with some of the non-stationary options in  optimizer_comparison.html. 
+
+The later algorithms RMSProp and Adam break it to get better behavior in non-stationary settings. AMSGrad kind of re-forces this though. The sequence of methods after AdaGrad tackles whether you really need monotonicity or whether you can get away with violating it for empirical reasons.
+
+### Why adagrad fall short for deep learning
+
+On long training runs in deep learning, \[G_t\] grows roughly linearly in \[T\], so the effective step size decays like \[1/\sqrt{T}\]. For convex problems this is exactly the right rate. For deep nets, where the loss landscape changes character over the course of training (large noisy gradients early, smaller structured gradients later), the \[1/\sqrt{T}\] decay is too aggressive. In practice, AdaGrad would slow to a crawl partway through training and never recover. Hinton proposed a fix in a 2012 lecture, RMSProp.
+
+------
+
+## Part 5. RMSProp and Adam
+
+ The natural "fix" to adagrad is to replace the cumulative sum with something that forgets.
+
+### RMSProp
+
+Hinton proposed this in a 2012 lecture, but it was never published it. Replace AdaGrad's \[G_{t,i} = \sum_{s} g_{s,i}^2\] with an exponential moving average:
+
+\[ v_{t,i} = \beta v_{t-1, i} + (1 - \beta) g_{t,i}^2, \]
+
+then use \[\sqrt{v_{t,i}}\] in place of \[\sqrt{G_{t,i}}\]:
+
+\[ w_{t+1, i} = w_{t,i} - \frac{\eta}{\sqrt{v_{t,i} + \varepsilon}} g_{t,i}. \]
+
+The intuition is that EMA tracks the typical magnitude of recent gradients on coordinate \[i\], with old gradients decaying geometrically. Kind of like exponential weights right? With \[\beta = 0.9\], the effective memory is about 10 steps. With \[\beta = 0.99\], about 100. Coordinates whose gradients have settled down get larger steps, coordinates whose gradients are currently large get smaller ones. Unlike AdaGrad, the step size can grow as well as shrink.
+
+In practice this works well. Practitioners adopted RMSProp quickly for training neural networks because the AdaGrad-style step decay had been observed to stall training partway through.
+
+There's no regret bound, though. Or more precisely, the FTRL regret analysis that worked for AdaGrad doesn't go through for RMSProp, and the reason is the property RMSProp specifically broke: monotonicity. The AdaGrad analysis used the fact that \[G_t\] is non-decreasing to make the stability term telescope. With \[v_t\] as an EMA, \[v_t\] can be smaller than \[v_{t-1}\] (whenever the current gradient is smaller than the running average), and the corresponding effective step size \[\eta/\sqrt{v_t}\] can be larger than \[\eta/\sqrt{v_{t-1}}\]. The telescoping argument fails. RMSProp is a heuristic that empirically does the right thing, without a regret bound to back it up.
+
+This is fine if you only care about empirical performance. It becomes a problem when the heuristic also breaks empirically, which it sometimes does, and you have no theory to tell you why. You can take a look at some failure cases in 5-1-adam-spiral.html and 5-1-adam-counterexample.html
+
+### Adam
+
+Adam (Kingma and Ba, 2015) takes RMSProp and adds second order information. Track an EMA of the gradient itself, not just the squared gradient:
+
+\[ m_t = \beta_1 m_{t-1} + (1 - \beta_1) g_t, \]
+
+\[ v_t = \beta_2 v_{t-1} + (1 - \beta_2) g_t^2. \]
+
+Both EMAs are biased toward zero at the start (since they're initialized at zero and you're averaging in non-zero values), so apply bias-correction:
+
+\[ \hat m_t = \frac{m_t}{1 - \beta_1^t}, \qquad \hat v_t = \frac{v_t}{1 - \beta_2^t}. \]
+
+Then update:
+
+\[ w_{t+1} = w_t - \frac{\eta}{\sqrt{\hat v_t} + \varepsilon} \hat m_t. \]
+
+Adam is the default optimizer in essentially every deep learning framework, (although things are changing nowadays) and for a wide range of problems it works well out of the box. The original paper claimed an \[O(\sqrt T)\] regret bound, which would put Adam in the same theoretical class as AdaGrad, but it doesn't really have a guarantee.
+
+### Where Adam breaks
+
+The 2018 ICLR paper "On the Convergence of Adam and Beyond" by Reddi, Kale, and Kumar pointed out a bug. The original regret proof had an error, and not just a fixable one. There exist convex problems on which Adam's regret grows linearly in \[T\], no matter how you tune \[\eta\].
+
+Their counterexample is hilariously small. Take \[\mathcal{X} = [-1, 1]\] (a one-dimensional interval) and the loss sequence
+
+\[ f_t(w) = \begin{cases} C w & \text{if } t \mod 3 = 1 \ -w & \text{otherwise} \end{cases} \]
+
+for some large constant \[C > 2\]. The gradients are \[C, -1, -1, C, -1, -1, \ldots\]. The optimal fixed point is $w^* = -1$ (the minimum of the cumulative loss is at the negative end). The cumulative gradient over each block of three is \[C - 2\], which is positive, so a well-tuned algorithm should drift to negative \[w\].
+
+The second-moment EMA \[v_t\] is dominated by the rare large gradient \[C^2\]. When the rare large gradient hits, \[v_t\] jumps up. In the two intervening rounds where the gradient is small (-1), \[v_t\] shrinks back down because the EMA is averaging in the small squared gradient. Now the effective step size on those rounds is \[\eta/\sqrt{v_t}\], which is large (because \[v_t\] shrunk). So Adam takes large steps in the wrong direction, in the rounds where the gradient is small, because the second-moment estimate decayed faster than the gradient direction information. You can see this in both a 1D and 2D case in 5-1-adam-spiral.html and 5-1-adam-counterexample.html
+
+The result is that Adam keeps moving toward positive \[w\], away from the optimum, with regret growing linearly. The construction works for any \[\beta_1, \beta_2 \in (0, 1)\], and you can adjust \[C\] to break any specific tuning.
+
+The mechanism behind the failure is exactly what we flagged at the end of the AdaGrad section. AdaGrad's regret proof relied on \[G_t\] being monotone. Adam's \[v_t\] isn't, and not just by a little. There's no mechanism stopping the algorithm from taking a large step in a direction that turns out to be wrong.
+
+### When Adam works anyway
+
+In typical deep learning, gradient distributions are noisy but not adversarial in this specific way, and the EMA's non-monotonicity rarely causes a runaway. Adam works empirically because the failure mode requires a very particular pattern of large-rare and small-frequent gradients in the same coordinate, which doesn't usually happen during standard training. When it does happen, Adam can fail in ways that look like training instability or divergence.
+
+AMSGrad is a minimal patch to Adam which gives us back our theoretical guarantees.
+
+------
+
+## Part 6. AMSGrad
+
+Adam's failure on the Reddi-Kale-Kumar example comes down to one thing. The second-moment EMA $v_t$ can shrink, so the effective step size $\eta/\sqrt{v_t}$ can grow, and the regret-bound proof falls apart. AMSGrad (introduced in the same 2018 paper that gave the counterexample) fixes this by forcing $v_t$ to be monotone non-decreasing.
+
+### The update
+
+Track the running maximum of the second-moment EMA:
+
+[ v_t = \beta_2 v_{t-1} + (1 - \beta_2) g_t^2, ]
+
+[ \hat v_t = \max(\hat v_{t-1}, v_t), ]
+
+[ w_{t+1} = w_t - \frac{\eta}{\sqrt{\hat v_t} + \varepsilon} m_t. ]
+
+The first-moment EMA $m_t$ is the same as in Adam. The change is that $v_t$ goes through a $\max$ before being used. Once $\hat v_t$ has hit some level, it never decreases, so the effective step size $\eta/\sqrt{\hat v_t}$ never increases.
+
+This restores the property AdaGrad had and Adam broke. The telescoping argument in the FTRL regret analysis works out again, because the per-coordinate step size is monotone non-increasing.
+
+### The regret bound
+
+The bound, with the standard assumptions (bounded domain, bounded gradients, decaying $\beta_{1t}$), is
+
+\[ \text{Regret}*T \le \frac{D*\infty^2 \sqrt T}{\eta(1-\beta_1)} \sum_i \sqrt{\hat v_{T,i}} + \frac{D_\infty^2}{(1-\beta_1)^2 \eta} \sum_i \sum_t \beta_{1t} |g_{t,i}|^2 + \frac{\eta \sqrt{1 + \log T}}{(1-\beta_1)} \sum_i |g_{1:T, i}|_2. \]
+
+It's not pretty like for other optimizers, but the important part is that the regret is sublinear, in roughly the same regime where AdaGrad's bound is good (sparse gradients, moderate dimension). The bound isn't really tight and AMGrad doesn't beat AdaGrad. It just gives the EMA-based-optimizer family a regret bound at all, by replacing the EMA with its running max to recover the monotonicity AdaGrad's analysis required.
+
+This bound in particular requires $\beta_{1t}$ to decay geometrically toward zero, which means the momentum coefficient has to shrink during training. In practice nobody does this. Everyone uses constant $\beta_1 = 0.9$. So the theorem doesn't apply to the algorithm people actually run. Later work (Alacaoglu, Malitsky, Mertikopoulos, Cevher, 2020) closed this gap by giving bounds with constant $\beta_1$. Although this gives us a theoretical convergence, most people prefer to use Adam in practice, because it empirically gives better results. Take a look at optimizer-comparison.html to see these algorithms in practice.
+
+------
+
+## Part 7. The Learning Rate We Don't Actually Have
+
+Every regret bound we've seen so far has had an $\eta$ in it, and every bound was tightest when $\eta$ was set to a specific value. AdaGrad's bound is good when $\eta$ matches the diameter of $\mathcal{X}$ in the right norm. EW's bound is tightest at $\eta = \sqrt{(8 \log n)/T}$. The OGD bound is tightest at $\eta = D/(G\sqrt T)$ where $D$ bounds the comparator's norm and $G$ bounds the gradient norms. For Adam and AMSGrad, the optimal $\eta$ are even harder to figure out an are often calculated through a grid search.
+
+This matters because in practice you don't know any of those quantities. You don't know $T$ in advance (when do you stop training?). You don't know $G$ in advance (gradients change scale during training). And in the unconstrained setting that covers most of deep learning, you don't know $|w^*|$ either, because there's no a priori bound on where the optimum sits.
+
+### The doubling trick and why it isn't enough
+
+The standard textbook fix is the doubling trick. Start with a guess for $|w^*|$, run the algorithm in epochs, and double the guess every time it's exceeded. This works in a technical sense and gives a regret bound, but the bound has extra log factors and the algorithm restarts the optimizer at the start of every epoch, throwing away accumulated state. In practice it's awkward enough that nobody uses it for deep learning.
+
+A second fix is grid search over $\eta$. This works empirically but turns one hyperparameter into a hyperparameter sweep, and the cost scales with the number of grid points. For deep learning runs that take days or weeks per training, this is expensive.
+
+Ideally, we'd have an algorithm that adapts $\eta$ on the fly, in the same online way that AdaGrad adapts the per-coordinate scale. Without restarts or grid search. With a regret bound that matches what you'd get if you knew the right $\eta$ in advance, up to log factors.
+
+------
+
+## Part 8. Coin Betting and Parameter-Free OCO
+
+One solution was suggested by Orabona and Pal.
+
+### The betting game
+
+Consider a gambler with starting wealth $W_0 = 1$. Each round a coin is flipped and reveals an outcome $c_t \in [-1, 1]$ (so it's not really a coin, more like a bounded signed bet outcome, but the name stuck). Before seeing $c_t$, the gambler picks a fraction $\beta_t \in [-1, 1]$ of their current wealth to bet. After seeing $c_t$, the wealth updates:
+
+[ W_t = W_{t-1}(1 + \beta_t c_t). ]
+
+A correct bet (sign of $\beta_t$ matches sign of $c_t$) grows wealth. A wrong bet shrinks it. As long as $|\beta_t| \le 1$, wealth stays positive, which is why bets are restricted to that range.
+
+Two things to notice. The gambler's wealth depends multiplicatively on the bet sequence, which means it has the same kind of geometric behavior as the multiplicative updates from Part 1. And the gambler's "state" (current wealth) encodes the cumulative quality of past bets, with no separate learning rate or step size needed.
+
+### Reducing OCO to coin betting
+
+Take a 1D OCO problem on $\mathcal{X} = \mathbb{R}$ with bounded gradients $g_t \in [-1, 1]$. The algorithm has to pick iterates $w_t \in \mathbb{R}$ and is graded against a comparator $w^*$ with regret
+
+\[ \text{Regret}_T(w^*) = \sum_t g_t \cdot w_t - \sum_t g_t \cdot w^*. \]
+
+Now define a coin-betting game with outcomes $c_t = -g_t$ and let the OCO iterate be the bet itself, scaled by current wealth:
+
+\[ w_t = \beta_t W_{t-1}. \]
+
+So the bet fraction $\beta_t$ and the wealth $W_{t-1}$ together determine the iterate. The bet fraction is what the algorithm picks each round. The wealth is determined by past bets and past coin outcomes through the recursion above.
+
+The wealth recursion expanded gives
+
+\[ W_T = \prod_{t=1}^T (1 + \beta_t c_t) = \prod_{t=1}^T (1 - \beta_t g_t). \]
+
+For any fixed comparator $w^* \in \mathbb{R}$, the wealth that a constant-bet strategy with bet fraction $\beta = w^*$ (loosely speaking, scaled appropriately) would have accumulated equals roughly $\exp(-w^* \sum_t g_t \cdot \text{something})$, which by a convex duality argument upper-bounds the regret:
+
+\[ \text{Regret}_T(w^*) \le \log W^*_T(w^*) - \log W_T, \]
+
+where $W^*_T(w^*)$ is the wealth of the best fixed-fraction bettor that corresponds to comparator $w^*$ in hindsight, and $W_T$ is the gambler's actual wealth. The cleanest version of this inequality, after the right normalizations, is
+
+\[ \text{Regret}_T(w^*) \le f^*(w^*) - \log W_T, \]
+
+where $f^*$ is the Fenchel conjugate of $-\log W_T$ viewed as a function of $w^*$. Concretely, $f^*$ grows like $|w^*| \sqrt T$ in the regime that matters, so high wealth corresponds to low regret across all comparators simultaneously.
+
+The takeaway: the gambler doesn't need to know $w^*$ in advance, the same way EW doesn't need to know which expert will turn out to be best. The wealth bound holds against every comparator simultaneously, and translating it through the regret inequality gives an OCO bound that holds against every $w^*$ simultaneously.
+
+### Algorithm in Practice
+
+Maintain two pieces of state: the cumulative coin sum $S_t = \sum_{s \le t} c_s = -\sum_{s \le t} g_s$, and the wealth $W_t$. Each round:
+
+1. Compute the bet fraction $\beta_t$ from $S_{t-1}$ and $W_{t-1}$ (specific formula in the next subsection).
+2. Output the OCO iterate $w_t = \beta_t W_{t-1}$.
+3. Receive gradient $g_t$, set $c_t = -g_t$.
+4. Update $W_t = W_{t-1}(1 + \beta_t c_t)$, $S_t = S_{t-1} + c_t$.
+
+The wealth grows or shrinks based on whether the bet was right. The iterate $w_t$ scales with both the bet fraction and the current wealth, so an algorithm that has been doing well (high $W_t$) gets to take larger steps. An algorithm that has been doing badly (low $W_t$) is forced to take smaller steps, which acts as a built-in safety mechanism. This replaces the learning rate. There's nothing to set externally.
+
+### The optimal bet: Krichevsky-Trofimov
+
+But how to pick $\beta_t$. The Krichevsky-Trofimov estimator (1981, from universal coding theory) gives
+
+\[ \beta_t = \frac{S_{t-1}}{t}, \]
+
+which is the empirical mean of past coin outcomes.
+
+There's a more principled justification for this formula, and it ties the whole story back to Part 1. The KT estimator is the posterior mean of a Bayesian mixture over all constant-fraction strategies $\beta \in [-1, 1]$, with a Beta(1/2, 1/2) prior, where each round multiplicatively reweights the prior by the wealth that fraction would have earned.
+
+That is, instead of picking one $\beta_t$ each round, you maintain a distribution $\pi_t(\beta)$ over all possible bet fractions. Initialize with the Beta(1/2, 1/2) prior. After each round, update multiplicatively:
+
+\[ \pi_{t+1}(\beta) \propto \pi_t(\beta) \cdot (1 + \beta c_t). \]
+
+This is exponential weights on a continuous family of experts, where the experts are constant-fraction strategies and the multiplicative reweighting plays the role of the $\exp(-\eta \ell)$ update in standard EW. The wealth $W_T$ that the KT bettor accumulates equals the partition function of this Bayesian mixture, which is the natural object that a continuous EW algorithm tracks.
+
+Then $\beta_t$ is the mean of $\pi_t$, which by direct calculation works out to $S_{t-1}/t$. That's what the KT formula is doing under the hood.
+
+### Why this matches optimally-tuned OGD
+
+The wealth bound for the KT bettor, from universal coding, is
+
+\[ W_T \ge \frac{\exp!\big( S_T^2 / (2T) \big)}{\sqrt T}, \]
+
+where $S_T = \sum_t c_t$. The algorithm's wealth grows exponentially in the squared cumulative coin sum, divided by $T$. Translating through the OCO reduction (with $c_t = -g_t$), this becomes a regret bound
+
+\[ \text{Regret}_T(w^*) \le |w^*| \sqrt{T \log(1 + |w^*| T)}. \]
+
+Optimally-tuned OGD on this problem (with $\eta = |w^*|/\sqrt T$, which requires knowing $|w^*|$) achieves $|w^*|\sqrt T$. Coin betting matches that up to a $\sqrt{\log(1 + |w^*| T)}$ factor, with no $\eta$ to pick. The extra log factor is the price of not knowing $|w^*|$, and in OCO it's known to be unavoidable. Any algorithm that doesn't know $|w^*|$ in advance must pay at least that log factor in the worst case. Coin betting sits on this lower bound
+
+We can even run this algoirthm coordinate wise.
+
+Take a look at the visualizations in optimizer-comparison.html
+
+### Conclusion
+
+Looking back: EW, AdaGrad, RMSProp, Adam, AMSGrad, coin betting. Almost every method is built on some version of exponential weighting. EW weights experts by negative cumulative loss. AdaGrad weights coordinates by accumulated squared gradient. RMSProp and Adam weight gradients exponentially in time. AMSGrad does the same with a monotonicity correction. Coin betting weights betting fractions, which corresponds to weighting step sizes.
+
+Each method picked something different to adapt: which expert is good, which coordinate is active, what the recent gradient scale is, what the right step size is. T
+</script>
+
+<script>
+/* ===========================================================
+   Renderer: extract math + viz placeholders, run marked, then
+   re-inject KaTeX-rendered math and iframe figures.
+   =========================================================== */
+
+const VIZ_FIGURES = {
+  'additive': {
+    file: 'additive_exponential.html',
+    label: 'Figure 1.1',
+    title: 'Additive vs multiplicative weights',
+    caption: 'Side-by-side, in the experts setting. Additive weights are tied to lifetime accuracy and forget slowly; the multiplicative update reacts to recent losses and tracks whichever expert is currently winning.',
+    height: 1200,
+  },
+  'portfolio': {
+    file: 'portfolio.html',
+    label: 'Figure 2.1',
+    title: 'Exponential weights on a stock portfolio',
+    caption: 'Multiplicative reweighting on a real-valued loss problem. Pick presets to see how the algorithm tracks the best-in-hindsight portfolio across regimes.',
+    height: 1500,
+  },
+  'ftrl': {
+    file: 'ftrl_vs_ftl_iterate_trajectory.html',
+    label: 'Figure 3.1',
+    title: 'FTL vs FTRL on the alternating-gradient counterexample',
+    caption: 'Follow-the-Leader swings to the boundary on an adversarial alternating sequence. A quadratic regularizer damps that motion and recovers sublinear regret.',
+    height: 720,
+  },
+  'optimizer': {
+    file: 'optimizer_comparison.html',
+    label: 'Figure 4.1',
+    title: 'Gradient descent · AdaGrad · RMSProp · Adam · AMSGrad',
+    caption: 'Optimizer trajectories on a 2D loss with selectable conditioning and stationarity. Toggle non-stationary regimes to watch AdaGrad stall and Adam misbehave.',
+    height: 1400,
+  },
+  'adam-counter': {
+    file: '5_1-adam-counterexample.html',
+    label: 'Figure 5.1',
+    title: 'Adam on the Reddi–Kale–Kumar counterexample (1D)',
+    caption: 'The exact one-dimensional sequence on which Adam\'s regret grows linearly. AMSGrad, by forcing the second-moment estimate to be monotone, escapes the trap.',
+    height: 1200,
+  },
+  'adam-spiral': {
+    file: '5_2-adam-spiral.html',
+    label: 'Figure 5.2',
+    title: 'Adam stuck in a spiral — 2D version',
+    caption: 'A two-dimensional companion to the 1D counterexample. Adam circles the optimum indefinitely; AMSGrad converges.',
+    height: 1300,
+  },
+};
+
+/* Visualization placement markers we will inject into the markdown */
+const VIZ_MARKERS = [
+  // Part 1: additive vs multiplicative weights
+  {
+    after: "Play around with the different visualizations in additive_exponential.html, you'll see that additive weights mainly fail because they don't adapt fast enough.",
+    viz: 'additive',
+  },
+  // After Part 2's portfolio.html reference
+  {
+    after: 'Take a look at portfolio.html for a visualization of the exponential weights strategy on over the portfolios in different cases.',
+    viz: 'portfolio',
+  },
+  // After Part 3's ftrl reference
+  {
+    after: 'Take a look at ftrl_vs_ftl_iterate_trajectory to see how ftrl swings much less than ftl and makes it less susceptible to an adversary.',
+    viz: 'ftrl',
+  },
+  // Part 4: optimizer comparison (mentioned at "play around with some of the non-stationary options")
+  {
+    after: "play around with some of the non-stationary options in  optimizer_comparison.html.",
+    viz: 'optimizer',
+  },
+  // Part 5: Adam counterexample + spiral, after the explicit reference
+  {
+    after: 'You can see this in both a 1D and 2D case in 5-1-adam-spiral.html and 5-1-adam-counterexample.html',
+    viz: ['adam-counter', 'adam-spiral'],
+  },
+];
+
+/* ----- Math preprocessing helpers ----- */
+
+function sanitizeMath(s) {
+  // Fix known typos where markdown emphasis (*) ate underscores in math source
+  // Patterns: "}_X", "|_X", "\ell_X" — where * appears between things that should be subscripts.
+  s = s.replace(/(\\text\{[^}]*\}|\\ell|\\hat\s+v|\}|\|)\*([\w\\])/g, '$1_$2');
+  // \exp! → \exp\!
+  s = s.replace(/\\(exp|log|ln|sin|cos|tan|sup|inf|max|min|arg)!/g, '\\$1\\!');
+  // Some sources use ", " in superscript-like positions \exp(-\eta , \ell) → \exp(-\eta\,\ell)
+  // Leave as-is; KaTeX tolerates the comma.
+  return s;
+}
+
+function extractMath(text) {
+  const blocks = [];
+  const push = (display, content) => {
+    blocks.push({ display, content: sanitizeMath(content) });
+    return `@@MATH${blocks.length - 1}@@`;
+  };
+
+  // 1. Display math: \[ ...whitespace... ... \]   (whitespace required after \[ )
+  text = text.replace(/\\\[\s+([\s\S]*?)\s*\\\]/g, (_m, math) => push(true, math));
+
+  // 2. Single-bracket display math lines:  ^[ \LaTeX ]$
+  //    Only when the content includes a backslash command.
+  text = text.replace(
+    /^[ \t]*\[\s+((?:[^\[\]\n]|\\.)*?\\(?:[a-zA-Z]+|.)[^\[\]\n]*?)\s*\][ \t]*$/gm,
+    (_m, math) => push(true, math)
+  );
+
+  // 3. Inline math: any remaining \[...\]
+  text = text.replace(/\\\[([\s\S]*?)\\\]/g, (_m, math) => push(false, math));
+
+  // 4. $...$ inline math (author switched notation in later parts).
+  //    Conservative: require non-whitespace at boundaries, no newlines, < 200 chars.
+  text = text.replace(/\$([^\s$][^$\n]{0,200}[^\s$]|[^\s$])\$/g, (_m, math) => push(false, math));
+
+  return { text, blocks };
+}
+
+/* ----- Visualization placement ----- */
+
+function injectVizMarkers(text) {
+  for (const m of VIZ_MARKERS) {
+    const idx = text.indexOf(m.after);
+    if (idx === -1) {
+      console.warn('Viz anchor not found:', m.after.slice(0, 60));
+      continue;
+    }
+    const cut = idx + m.after.length;
+    const vizIds = Array.isArray(m.viz) ? m.viz : [m.viz];
+    const markers = vizIds.map(v => `\n\n@@VIZ:${v}@@\n\n`).join('');
+    text = text.slice(0, cut) + markers + text.slice(cut);
+  }
+  return text;
+}
+
+function vizHTML(id) {
+  const v = VIZ_FIGURES[id];
+  if (!v) return '';
+  return `<figure class="figure">
+  <div class="figure-header">
+    <div class="figure-label-row">
+      <span class="figure-label">${v.label}</span>
+      <span class="figure-name">${v.title}</span>
+    </div>
+    <span class="figure-actions"><a href="${v.file}" target="_blank" rel="noopener">Open in new tab ↗</a></span>
+  </div>
+  <iframe src="${v.file}" loading="lazy" title="${v.title}" style="height:${v.height}px"></iframe>
+  <figcaption class="figure-caption">${v.caption}</figcaption>
+</figure>`;
+}
+
+/* ----- Light cleanup of markdown content ----- */
+function cleanupMarkdown(text) {
+  // Strip the top-level title — our hero already has it.
+  text = text.replace(/^\s*#\s+From Exponential Weights to Coin Betting\s*\n+/, '');
+
+  // The Part 6 callout points back to optimizer_comparison.html, but we've already embedded it.
+  text = text.replace(
+    /Take a look at optimizer-comparison\.html to see these algorithms in practice\./,
+    'See the optimizer-comparison figure above to watch these algorithms run head-to-head.'
+  );
+  // Part 8 likewise
+  text = text.replace(
+    /Take a look at the visualizations in optimizer-comparison\.html\s*$/m,
+    'See the optimizer-comparison figure above for the cross-algorithm view.'
+  );
+
+  // Tighten the broken cases environment in Part 5: single "\" between rows
+  // should be "\\" — do a literal substring replace.
+  text = text.replace(
+    '\\text{if } t \\mod 3 = 1 \\ -w & \\text{otherwise}',
+    '\\text{if } t \\mod 3 = 1 \\\\ -w & \\text{otherwise}'
+  );
+
+  // The Reddi-Kale-Kumar counterexample originally has $w^* = -1$ in middle of \[ block
+  // which mixes $...$ inside \[...\]. Just leave it; KaTeX will recover.
+
+  // Convert the standalone Part headings to include a part-marker span
+  // We do this after marked.js renders, because we want to keep the markdown clean.
+
+  return text;
+}
+
+/* ----- Main render flow ----- */
+function render() {
+  const raw = document.getElementById('markdown-source').textContent;
+  let text = raw;
+
+  text = cleanupMarkdown(text);
+  text = injectVizMarkers(text);
+
+  const { text: textWithMarkers, blocks } = extractMath(text);
+
+  // Configure marked
+  marked.setOptions({
+    gfm: true,
+    breaks: false,
+    headerIds: false,
+    mangle: false,
+  });
+
+  let html = marked.parse(textWithMarkers);
+
+  // Replace viz markers with figures. They may end up wrapped in <p>...</p>.
+  html = html.replace(/<p>\s*@@VIZ:([\w-]+)@@\s*<\/p>/g, (_m, id) => vizHTML(id));
+  html = html.replace(/@@VIZ:([\w-]+)@@/g, (_m, id) => vizHTML(id));
+
+  // Replace math placeholders with rendered KaTeX HTML.
+  html = html.replace(/@@MATH(\d+)@@/g, (_m, idxStr) => {
+    const block = blocks[parseInt(idxStr, 10)];
+    if (!block) return '';
+    try {
+      return katex.renderToString(block.content, {
+        displayMode: block.display,
+        throwOnError: false,
+        strict: 'ignore',
+        trust: false,
+        macros: {
+          '\\Regret': '\\text{Regret}',
+        },
+      });
+    } catch (e) {
+      console.warn('KaTeX error for', block.content, e);
+      return `<code>${block.content}</code>`;
+    }
+  });
+
+  // Inject part-number markers above each h2 ("Part 1...", "Part 2...", etc.)
+  html = html.replace(
+    /<h2>(?:Part\s+)(\d+)([:.]?)\s*([^<]+?)<\/h2>/g,
+    (_m, num, _sep, rest) => {
+      const cleanTitle = rest.trim().replace(/^From\s+/i, 'From '); // preserve casing
+      return `<h2 id="part-${num}"><span class="part-marker">Part ${num}</span>${cleanTitle}</h2>`;
+    }
+  );
+
+  // Mark the first paragraph (after Part 1 heading) as a lead for the drop cap
+  html = html.replace(
+    /(<h2 id="part-1">[\s\S]*?<\/h2>\s*)<p>/,
+    '$1<p class="lead">'
+  );
+
+  const target = document.getElementById('article-content');
+  target.innerHTML = html;
+  target.classList.remove('loading');
+  target.classList.add('loaded');
+
+  setupActiveTOC();
+  setupIframeAutosize();
+}
+
+/* ----- Auto-resize iframes to their content height (same-origin) ----- */
+function setupIframeAutosize() {
+  const iframes = document.querySelectorAll('article .figure iframe');
+  iframes.forEach((iframe) => {
+    const fit = () => {
+      try {
+        const doc = iframe.contentDocument;
+        if (!doc) return;
+        const h = Math.max(
+          doc.body.scrollHeight,
+          doc.documentElement.scrollHeight,
+          doc.body.offsetHeight,
+          doc.documentElement.offsetHeight
+        );
+        if (h && Math.abs(iframe.offsetHeight - h) > 4) {
+          iframe.style.height = h + 'px';
+        }
+      } catch (e) { /* cross-origin or detached; ignore */ }
+    };
+    iframe.addEventListener('load', () => {
+      fit();
+      // Re-fit a few times as the iframe's internal content may grow when its
+      // dynamic content (charts, etc.) initializes.
+      setTimeout(fit, 200);
+      setTimeout(fit, 800);
+      setTimeout(fit, 2000);
+
+      try {
+        const win = iframe.contentWindow;
+        if (win) {
+          // Watch for any size changes from interaction
+          const ro = new (win.ResizeObserver || ResizeObserver)(() => fit());
+          ro.observe(iframe.contentDocument.body);
+        }
+      } catch (e) { /* ignore */ }
+    });
+    // If already loaded (cached)
+    if (iframe.contentDocument && iframe.contentDocument.readyState === 'complete') {
+      fit();
+    }
+  });
+}
+
+/* ----- Active section highlighting in TOC ----- */
+function setupActiveTOC() {
+  const headings = Array.from(document.querySelectorAll('article h2[id]'));
+  const tocItems = Array.from(document.querySelectorAll('#toc li'));
+  const currentEl = document.getElementById('current-section');
+
+  if (!headings.length) return;
+
+  const idToTocItem = {};
+  tocItems.forEach((li) => {
+    const a = li.querySelector('a');
+    if (!a) return;
+    const id = a.getAttribute('href').slice(1);
+    idToTocItem[id] = li;
+  });
+
+  let current = null;
+
+  function update() {
+    const top = window.scrollY + 120;
+    let active = headings[0];
+    for (const h of headings) {
+      if (h.offsetTop <= top) active = h;
+      else break;
+    }
+    if (active === current) return;
+    current = active;
+
+    tocItems.forEach((li) => li.classList.remove('active'));
+    const li = idToTocItem[active.id];
+    if (li) li.classList.add('active');
+
+    if (currentEl) {
+      const partNum = active.id.replace('part-', '');
+      const titleText = active.textContent.replace(/^Part\s*\d+\s*/, '').trim();
+      currentEl.textContent = `Part ${partNum} — ${titleText}`;
+    }
+  }
+
+  window.addEventListener('scroll', update, { passive: true });
+  update();
+}
+
+/* ----- Theme indicator ----- */
+function reflectTheme() {
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+  const el = document.getElementById('theme-mode');
+  if (el) el.textContent = dark ? 'dark' : 'light';
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', reflectTheme);
+
+/* ----- Boot ----- */
+function boot() {
+  if (typeof katex === 'undefined') {
+    setTimeout(boot, 30);
+    return;
+  }
+  reflectTheme();
+  render();
+}
+window.addEventListener('DOMContentLoaded', boot);
+</script>
+
+</body>
+</html>
